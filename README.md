@@ -6,6 +6,14 @@ science, alien life, space exploration, alien diplomacy, and server-authoritativ
 
 **Play online (singleplayer):** https://mikalexandros.github.io/Genesis.1/
 
+## Play offline (one file)
+Download [GENESIS.html](https://mikalexandros.github.io/Genesis.1/GENESIS.html) and double-click it: the whole game
+is in that one file and runs without a server or internet. Build it yourself with `npm run build:file`
+(writes `dist-file/GENESIS.html`).
+
+Opening `index.html` from `dist/` (or the source folder) by double-click does **not** work: browsers block the
+game's scripts and data files on `file://` pages. Use the single file above, the online version, or `npm run dev`.
+
 ## Run locally
 Requires Node.js 22+.
 

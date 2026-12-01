@@ -98,6 +98,42 @@ function explain(err: unknown): FatalInfo {
   };
 }
 
+/** How long a lost WebGL context may stay lost before the player is told (the browser usually restores it within a second or two). */
+const CONTEXT_RESTORE_WAIT_MS = 4000;
+
+/**
+ * When the graphics driver resets, the browser takes the 3D canvas away (Chrome shows a sad-face icon on it) and may never
+ * give it back. The engine pauses drawing meanwhile; if the context does not come back, explain it instead of leaving the
+ * player on a broken, blank screen. Reloading starts at low quality (the reset was noted).
+ */
+function watchContextLoss(canvas: HTMLCanvasElement): void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let shown = false;
+  canvas.addEventListener('webglcontextlost', () => {
+    if (timer !== null || shown) return;
+    timer = setTimeout(() => {
+      timer = null;
+      shown = true;
+      fatal({
+        title: 'The 3D graphics stopped',
+        message:
+          'Your graphics driver was reset and the browser took 3D graphics (WebGL) away from this page. Your progress up to the last autosave is kept.',
+        steps: [
+          'Click "Try again" below. GENESIS then starts at low graphics quality, to keep the load on the graphics card small.',
+          'If the screen stays blank or this message comes back: close the browser completely (all windows), open it again and reopen the game.',
+          'On a laptop with two graphics chips: Windows Settings → System → Display → Graphics, pick the browser and choose "High performance", then restart the browser.',
+          'Update your graphics drivers, or try another browser.',
+        ],
+        detail: 'WebGL context lost and not restored',
+      });
+    }, CONTEXT_RESTORE_WAIT_MS);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  });
+}
+
 function boot(): void {
   const canvas = document.getElementById('view') as HTMLCanvasElement | null;
   const uiRoot = document.getElementById('ui');
@@ -105,6 +141,7 @@ function boot(): void {
     fatal({ title: 'GENESIS could not start', message: 'The page is missing its root elements.' });
     return;
   }
+  watchContextLoss(canvas);
   try {
     const app = new GameApp(canvas, createRenderer);
     mountUI(uiRoot, app);
