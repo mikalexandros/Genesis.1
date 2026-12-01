@@ -116,13 +116,35 @@ void main() {
     sumM += att * (rhoM * dt * vis);
   }
 
-  vec3 inscatter = uSunColor * uScatterGain * (sumR * uAtmBetaR * gPhaseR(cosT) + sumM * uAtmBetaM * gPhaseM(cosT, uAtmShape.w));
+  vec3 inscatter = uSunColor * uScatterGain * (sumR * uAtmBetaR * (gPhaseR(cosT) * gMsRayleigh()) + sumM * uAtmBetaM * gPhaseMs(cosT, uAtmShape.w));
   // Looking toward the sun through the limb: the real forward peak (and multiple scattering) is far
   // brighter than single scattering against a sun normalised to 1, and the lit layer is only a pixel
   // or two tall - lift it so a back-lit planet keeps its glowing ring.
   float fwd = max(cosT, 0.0);
   fwd *= fwd; fwd *= fwd;
   inscatter *= 1.0 + 7.0 * fwd * fwd;
+  if (ground) {
+    // Twilight band over the disc: just past the terminator the ground is dark but the air above it
+    // still catches grazing, reddened sunlight, and the higher scattering orders it feeds (which the
+    // marched single scattering leaves out) glow orange-red. Estimated from the sunlight actually
+    // reaching three heights of the column above the ground point (planet shadow and Chapman
+    // reddening included), so it only appears where that air is lit and fades smoothly into the night.
+    vec3 pg = ro + rd * t1;
+    float muG = dot(pg, uSunDir) / length(pg);
+    float night = 1.0 - smoothstep(-0.05, 0.01, muG);
+    if (night > 0.0 && muG > -0.4) {
+      vec3 lit = vec3(0.0);
+      for (int k = 0; k < 3; k++) {
+        float h = uAtmShape.x * (1.0 + 1.6 * float(k));
+        // Squared: the light the higher orders redistribute has crossed the grazing path again.
+        vec3 tr = gAtmSunTransmittance(1.0 + h, muG);
+        lit += tr * tr * exp(-h / uAtmShape.x);
+      }
+      vec3 column = 1.0 - exp(-(uAtmBetaR * uAtmShape.x + uAtmBetaM * uAtmShape.y));
+      float fwdT = 0.7 + 0.6 * max(cosT, 0.0);
+      inscatter += uSunColor * uScatterGain * lit * column * (night * fwdT * 0.6);
+    }
+  }
   // Break up 8-bit banding in the smooth glow (the tone-mapped gradient is very shallow).
   float grain = gIGN(gl_FragCoord.xy + 37.0) + gIGN(gl_FragCoord.yx + 91.0) - 1.0;
   inscatter *= 1.0 + grain * 0.02;

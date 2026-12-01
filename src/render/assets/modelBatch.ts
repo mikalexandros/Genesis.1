@@ -60,6 +60,7 @@ out vec3 vNormal;
 out vec2 vUv;
 out vec2 vUv1;
 out vec3 vInst;
+out vec3 vObj;
 flat out int vMat;
 ${GLSL_LOGDEPTH_VERT_PARS}
 void main() {
@@ -76,6 +77,7 @@ void main() {
   vUv = uv;
   vUv1 = uv1;
   vInst = instanceColor;
+  vObj = p;
   vMat = int(aMat + 0.5);
   gl_Position = projectionMatrix * modelViewMatrix * w;
   ${GLSL_LOGDEPTH_VERT}
@@ -109,9 +111,24 @@ in vec3 vNormal;
 in vec2 vUv;
 in vec2 vUv1;
 in vec3 vInst;
+in vec3 vObj;
 flat in int vMat;
 layout(location = 0) out highp vec4 outColor;
 const float PI = 3.14159265;
+float mhash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float mnoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(mhash(i), mhash(i + vec3(1, 0, 0)), f.x), mix(mhash(i + vec3(0, 1, 0)), mhash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(mhash(i + vec3(0, 0, 1)), mhash(i + vec3(1, 0, 1)), f.x), mix(mhash(i + vec3(0, 1, 1)), mhash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+/* Space has no sky: what a surface reflects is black with a few bright things in it. A soft, faint
+   gradient toward the fill direction (planet shine) plus a dim cold floor; metals then read as metal
+   (dark with bright highlights) instead of evenly lit plastic. */
+vec3 spaceEnv(vec3 R, vec3 down, vec3 fill, float floorAmb) {
+  float toward = dot(R, down);
+  return fill * (0.12 + 2.2 * smoothstep(-0.15, 0.95, toward)) + vec3(0.55, 0.65, 0.85) * floorAmb * 2.0;
+}
 vec3 tex(float slot, vec2 uv) {
   if (slot < -0.5) return vec3(1.0);
   if (slot < 0.5) return texture(uTex0, uv).rgb;
@@ -133,6 +150,21 @@ void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vPos);
   if (dot(N, V) < 0.0) N = -N;
+  // Surface wear: real hardware is never one flat colour. Low-frequency albedo / roughness
+  // variation in the model frame (it moves with the craft), a little stronger on rough paint.
+  float wear = mnoise(vObj * 9.0 + vInst.y * 13.0) * 0.6 + mnoise(vObj * 31.0) * 0.4;
+  base *= 0.90 + 0.16 * wear;
+  // No real paint or blanket reflects more than ~80 % diffusely; brighter albedo only clips to a
+  // flat white under a full sun and loses all its shading.
+  base = mix(min(base, vec3(0.78)), base, metal);
+  rough = clamp(rough * (0.85 + 0.3 * wear), 0.06, 1.0);
+  // Foil and sheet metal crinkle: a gentle normal perturbation on metals, which breaks highlights
+  // into the faceted glints of thermal blankets.
+  if (metal > 0.5 && kind == 0) {
+    vec3 q = vObj * 70.0;
+    vec3 nn = vec3(mnoise(q), mnoise(q + 17.1), mnoise(q + 41.7)) - 0.5;
+    N = normalize(N + nn * 0.45 * (0.4 + rough));
+  }
   vec3 L = uSunPos.w > 0.5 ? normalize(uSunPos.xyz - vPos) : uSunDir;
   float lit = 1.0;
   vec3 down = vec3(0.0, -1.0, 0.0);
@@ -160,14 +192,23 @@ void main() {
   float Vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   vec3 kd = (1.0 - F) * (1.0 - metal);
   float ao = (uHasAO > 0.5 && vUv1.x > -1.0) ? texture(uAO, vUv1).r : 1.0;
-  vec3 col = uSunColor * lit * nl * (kd * base * (0.55 + 0.45 * ao) + D * Vis * F * PI);
+  // Burley-style retro-reflection: rough paint brightens a little at grazing light instead of the
+  // flat Lambert falloff that makes everything read as smooth plastic.
+  float fl = pow(1.0 - nl, 5.0), fv = pow(1.0 - nv, 5.0);
+  float fd90 = 0.5 + 2.0 * rough * vh * vh;
+  float burley = (1.0 + (fd90 - 1.0) * fl) * (1.0 + (fd90 - 1.0) * fv);
+  // Terminator softening: a hard N·L edge on low-poly parts looks CG; a narrow wrap hides facets.
+  float nlw = clamp((dot(N, L) + 0.06) / 1.06, 0.0, 1.0);
+  vec3 col = uSunColor * lit * (nlw * kd * base * burley * (0.55 + 0.45 * ao) + nl * D * Vis * F * PI);
   // Fill / environment.
   vec3 fill = uFill.rgb * shine;
   vec3 R = reflect(-V, N);
   vec3 Fr = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
-  vec3 env = fill * (0.35 + 1.4 * smoothstep(-0.3, 0.9, dot(R, down))) + uFill.w * 3.0;
+  vec3 env = spaceEnv(R, down, fill, uFill.w);
+  // Specular occlusion from the baked AO (cavities do not reflect the environment).
+  float so = clamp(pow(nv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
   col += (1.0 - metal) * base * (fill * (0.25 + max(dot(N, down), 0.0)) + uFill.w) * ao;
-  col += env * Fr * (1.0 - 0.6 * rough) * ao;
+  col += env * Fr * (1.0 - 0.6 * rough) * so;
   // Rim: keeps the silhouette readable against black space (icons in the system view).
   col += uEnv.w * pow(1.0 - nv, 3.0) * (uSunColor * 0.25 + vec3(0.04, 0.06, 0.09)) * (0.3 + 0.7 * lit);
   // Emissive hints.

@@ -103,7 +103,8 @@ export function deriveAtmosphere(body: BodyDescriptor): AtmosphereLook | null {
       break;
     case 'toxic':
       tauM = 0.38;
-      tintM = [1.0, 0.93, 0.72];
+      // Sulphuric-acid haze: yellowish (its multiple-scattering glow keeps the limb from going blue).
+      tintM = [1.0, 0.9, 0.66];
       extM = [1.03, 1.0, 0.96];
       g = 0.68;
       hMRatio = 0.7;
@@ -654,8 +655,8 @@ function gasRecipe(body: BodyDescriptor): GasRecipe {
   if (body.id === 'sol:jupiter') {
     r.jovian = 1;
     r.palette = [
-      [0.78, 0.68, 0.52], [0.52, 0.31, 0.17], [0.36, 0.20, 0.12],
-      [0.58, 0.63, 0.70], [0.46, 0.40, 0.36], [0.74, 0.27, 0.13],
+      [0.78, 0.69, 0.54], [0.52, 0.32, 0.18], [0.34, 0.19, 0.11],
+      [0.56, 0.61, 0.68], [0.44, 0.40, 0.38], [0.66, 0.33, 0.18],
     ];
     r.contrast = 1;
     r.turbulence = 1;
@@ -663,11 +664,11 @@ function gasRecipe(body: BodyDescriptor): GasRecipe {
     r.spot = [-22, 200, 0.105, 1];
   } else if (body.id === 'sol:saturn') {
     r.palette = [
-      [0.86, 0.76, 0.52], [0.76, 0.64, 0.40], [0.66, 0.54, 0.34],
-      [0.80, 0.78, 0.66], [0.60, 0.58, 0.50], [0.92, 0.86, 0.70],
+      [0.88, 0.75, 0.49], [0.76, 0.60, 0.35], [0.64, 0.49, 0.29],
+      [0.80, 0.77, 0.64], [0.58, 0.57, 0.50], [0.92, 0.86, 0.70],
     ];
     r.bands = 11;
-    r.contrast = 0.42;
+    r.contrast = 0.55;
     r.turbulence = 0.35;
     r.storms = 0.25;
     r.spot = [42, 80, 0.035, 0.6];

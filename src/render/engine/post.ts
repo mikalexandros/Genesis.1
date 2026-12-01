@@ -62,6 +62,8 @@ uniform sampler2D tScene;
 uniform sampler2D tBloom;
 uniform float uBloom;
 uniform int uTone;
+uniform float uAspect;
+uniform float uVignette;
 in vec2 vUv;
 out vec4 outColor;
 
@@ -73,6 +75,13 @@ void main() {
   c = vec3(c.r == c.r ? c.r : 0.0, c.g == c.g ? c.g : 0.0, c.b == c.b ? c.b : 0.0);
   c = max(c, 0.0);
   c += texture(tBloom, vUv).rgb * uBloom;
+  // Gentle optical vignette (natural lens falloff), applied in linear light before tone mapping so
+  // highlights keep their colour. Zero over the central ~45 % of the half-diagonal, where the
+  // subject sits; about 12 % darker in the corners.
+  vec2 cv = (vUv - 0.5) * vec2(uAspect, 1.0);
+  float d = length(cv) / length(vec2(uAspect, 1.0) * 0.5);
+  float v = smoothstep(0.45, 1.05, d);
+  c *= 1.0 - uVignette * v * v;
   c = uTone == 1 ? AgXToneMapping(c) : ACESFilmicToneMapping(c);
   c = sRGBTransferOETF(vec4(c, 1.0)).rgb;
   // Half an 8-bit step of ordered noise: removes banding in glows and atmosphere gradients.
@@ -188,6 +197,7 @@ export class OutputStage {
   private readonly quad: FullScreenQuad;
   private readonly material: THREE.RawShaderMaterial;
   private readonly black: THREE.DataTexture;
+  private readonly size = new THREE.Vector2();
 
   constructor() {
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
@@ -201,6 +211,8 @@ export class OutputStage {
         tBloom: { value: this.black },
         uBloom: { value: 0 },
         uTone: { value: 0 },
+        uAspect: { value: 1 },
+        uVignette: { value: 0.12 },
         toneMappingExposure: { value: 1 },
       },
       depthTest: false,
@@ -216,6 +228,8 @@ export class OutputStage {
     u.tBloom.value = bloom ?? this.black;
     u.uBloom.value = bloom ? 1 : 0;
     u.toneMappingExposure.value = exposure;
+    renderer.getDrawingBufferSize(this.size);
+    u.uAspect.value = this.size.y > 0 ? this.size.x / this.size.y : 1;
     renderer.setRenderTarget(null);
     this.quad.render(renderer);
   }

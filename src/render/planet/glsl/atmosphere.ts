@@ -75,6 +75,32 @@ float gPhaseM(float c, float g) {
 }
 
 /**
+ * Multiple-scattering stand-in (after Hillaire 2020: higher orders are close to isotropic and scale
+ * with the column optical depth). Dust and haze (Mars, Venus, smog) get a large isotropic share, so
+ * their limbs glow at every phase instead of only when back-lit; a clear Rayleigh sky gets a mild,
+ * blue-weighted boost (the deep blue of Earth's limb is mostly second-order light).
+ */
+float gMsMie() {
+  // Saturates gently: thin hazes (giants, Earth) stay close to single scattering and keep their
+  // phase / terminator contrast; only optically thick dust and acid haze gain a real isotropic share.
+  float t = dot(uAtmBetaMExt, vec3(0.3333)) * uAtmShape.y;
+  return 0.02 + 0.6 * t * t / (t * t + 0.1);
+}
+vec3 gMsRayleigh() {
+  vec3 t = uAtmBetaR * uAtmShape.x;
+  return 1.0 + 0.8 * t / (t + 0.35);
+}
+/**
+ * Mie phase (times pi) with the isotropic multiple-scattering floor. Light scattered n times is
+ * tinted by the particle albedo n times, so the floor carries the haze colour once more (normalised
+ * so the brightest channel is unchanged): Martian dust glows butterscotch, not grey.
+ */
+vec3 gPhaseMs(float c, float g) {
+  vec3 tint = uAtmBetaM / max(max(uAtmBetaM.r, uAtmBetaM.g), max(uAtmBetaM.b, 1e-6));
+  return vec3(gPhaseM(c, g)) + 0.25 * gMsMie() * tint;
+}
+
+/**
  * Closed-form single scattering for a ground-terminated view path (plane-parallel slab solution
  * with Chapman path lengths). Used for the low-detail rim glow and for sky light estimates.
  * muV / muS: cosines of the view and sun zenith angles at the ground point; cosT: scattering angle cosine.
@@ -86,7 +112,7 @@ vec3 gAtmSlabInscatter(float muV, float muS, float cosT) {
   float psM = gAtmPath(1.0, muS, uAtmShape.y);
   vec3 tv = (uAtmBetaR + uAtmBetaA) * pvR + uAtmBetaMExt * pvM;
   vec3 ts = (uAtmBetaR + uAtmBetaA) * min(psR, 1e4) + uAtmBetaMExt * min(psM, 1e4);
-  vec3 src = uAtmBetaR * pvR * gPhaseR(cosT) + uAtmBetaM * pvM * gPhaseM(cosT, uAtmShape.w);
+  vec3 src = uAtmBetaR * pvR * gPhaseR(cosT) * gMsRayleigh() + uAtmBetaM * pvM * gPhaseMs(cosT, uAtmShape.w);
   vec3 tot = tv + ts;
   return src / max(tot, vec3(1e-5)) * (1.0 - exp(-tot));
 }
