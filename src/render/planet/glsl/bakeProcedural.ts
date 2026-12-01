@@ -93,15 +93,38 @@ float mariaMask(vec3 d, float ta) {
   vec3 w = gWarp(d * 1.6 + 9.1, 3, uSeed + 5u) * 0.35;
   float n = gFbm(d * 1.35 + w, gOctaves(1.35, 2.0, ta, 7), 2.0, 0.55, uSeed + 9u);
   float bias = 0.0;
+  float edgeW = 0.16;
   if (uClimate.w > 1.5) {
     // Moon: maria cluster on the near side (around lon 0), a little north of the equator.
     bias = 0.42 * d.x + 0.10 * d.y - 0.12;
   } else if (uClimate.w > 0.5) {
-    // Mars: dark provinces favour low and southern-mid latitudes.
-    bias = 0.16 - 0.5 * abs(d.y + 0.12);
+    // Mars: a broken dark band across the southern mid-latitudes plus the classic provinces, with
+    // bright dust over Tharsis, Arabia, Elysium and the basins.
+    bias = 0.17 - 0.5 * abs(d.y + 0.25);
+    bias += 0.42 * exp(-pow(gAngle(d, gLatLon(9.0, 69.0)) / 0.17, 2.0));     // Syrtis Major
+    bias += 0.36 * exp(-pow(gAngle(d, gLatLon(46.0, -28.0)) / 0.22, 2.0));   // Mare Acidalium
+    bias += 0.26 * exp(-pow(gAngle(d, gLatLon(-4.0, 0.0)) / 0.16, 2.0));     // Sinus Meridiani
+    bias += 0.26 * exp(-pow(gAngle(d, gLatLon(-22.0, -48.0)) / 0.26, 2.0));  // Mare Erythraeum
+    bias += 0.28 * exp(-pow(gAngle(d, gLatLon(-20.0, 145.0)) / 0.28, 2.0));  // Mare Cimmerium
+    bias += 0.22 * exp(-pow(gAngle(d, gLatLon(-30.0, -150.0)) / 0.22, 2.0)); // Mare Sirenum
+    bias += 0.24 * exp(-pow(gAngle(d, gLatLon(-14.0, 100.0)) / 0.18, 2.0));  // Mare Tyrrhenum
+    bias -= 0.50 * exp(-pow(gAngle(d, gLatLon(-42.5, 70.0)) / 0.26, 2.0));   // Hellas
+    bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(-50.0, -43.0)) / 0.13, 2.0));  // Argyre
+    bias += 0.24 * exp(-pow(gAngle(d, gLatLon(-26.0, -87.0)) / 0.12, 2.0));  // Solis Lacus
+    bias += 0.20 * exp(-pow(gAngle(d, gLatLon(-12.0, -48.0)) / 0.12, 2.0));  // Aurorae Sinus
+    bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(4.0, -115.0)) / 0.36, 2.0));   // Tharsis
+    bias -= 0.24 * exp(-pow(gAngle(d, gLatLon(20.0, 10.0)) / 0.26, 2.0));    // Arabia Terra
+    bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(22.0, 147.0)) / 0.24, 2.0));   // Elysium
+    // Wind-sculpted, finely fractal margins rather than smooth blobs.
+    vec3 wf = gWarp(d * 6.0 + 2.7, 2, uSeed + 17u) * 0.5;
+    n += 0.30 * gFbm(d * 7.0 + wf, gOctaves(7.0, 2.0, ta, 6), 2.0, 0.62, uSeed + 19u);
+    edgeW = 0.11;
+    float thrM = mix(0.42, -0.12, amount);
+    // Gradational margins: the dark ground thins out into the bright dust instead of ending at a shoreline.
+    return smoothstep(thrM - 0.1, thrM + 0.22, n + bias) * (0.7 + 0.3 * smoothstep(thrM, thrM + 0.3, n + bias));
   }
   float thr = mix(0.42, -0.12, amount);
-  return smoothstep(thr, thr + 0.16, n + bias);
+  return smoothstep(thr, thr + edgeW, n + bias);
 }
 
 /** Thin glowing vein network + basins: where molten rock shows first. 0..1 */
@@ -484,7 +507,8 @@ void main() {
     // Subtle hue provinces so the surface is not one flat tint.
     float hue = gFbm(d * 1.9 - 4.0, 5, 2.0, 0.5, uSeed + 931u);
     col *= vec3(1.0 + 0.10 * hue, 1.0, 1.0 - 0.12 * hue);
-    col = mix(col, uColorAlt * (0.85 + 0.5 * tone), maria * (uStyle == 0 ? 0.92 : 0.8));
+    float mariaTone = uStyle == 1 ? 0.75 + 0.5 * smoothstep(-0.3, 0.4, gFbm(d * 9.0 + 3.3, gOctaves(9.0, 2.0, ta, 5), 2.0, 0.55, uSeed + 23u)) : 1.0;
+    col = mix(col, uColorAlt * (0.85 + 0.5 * tone) * mariaTone, maria * (uStyle == 0 ? 0.92 : 0.8));
     if (uStyle == 0) {
       col = mix(col, uColorHigh * 1.35, rayField(d, ta) * 0.55 * (1.0 - 0.3 * maria));
       // Fresh crater walls are brighter, floors of worn ones darker.
@@ -548,72 +572,152 @@ float beltProfile(float lat) {
   return smoothstep(0.38, 0.62, n);
 }
 
+/** Rotate d about the vortex centre c by an angle that falls off with distance: the flow swirls into it. */
+vec3 gTwist(vec3 d, vec3 c, float rad, float amount) {
+  vec3 o = d - c;
+  float x2 = dot(o, o) / (rad * rad);
+  if (x2 > 9.0) return d;
+  return gRotAxis(d, c, amount * exp(-x2));
+}
+
+/** Smooth zonal jet profile (radians of longitude shift): neighbouring latitudes slide past each other. */
+float zonalShear(float latR) {
+  float s = float(uSeed % 64u);
+  // Gentle: a stronger or finer-scaled profile shears the zones into combed, brush-stroke streaks.
+  return 0.16 * sin(latR * 11.0 + s) + 0.04 * sin(latR * 27.0 + 1.7 * s);
+}
+
 vec3 gasColor(vec3 dIn, float ta) {
   vec3 d = dIn;
   float turb = uBands.z;
   float lat0 = degrees(asin(clamp(d.y, -1.0, 1.0)));
+  float lon0 = atan(-d.z, d.x);
 
-  // ---- great storm: an oval vortex that the zonal flow bends around
+  // ---- great storm: an anticyclonic oval the zonal flow bends around, its interior spun into a spiral
   float spotE = 10.0;
   vec2 sl = vec2(0.0);
+  vec3 dv = d;
   if (uSpot.w > 0.0) {
     vec3 c = gLatLon(uSpot.x, uSpot.y);
     vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), c));
     vec3 north = cross(c, east);
     sl = vec2(dot(d, east), dot(d, north)) / uSpot.z;
-    if (dot(d, c) > 0.0) spotE = sl.x * sl.x + sl.y * sl.y / 0.34;
-  }
-  // ---- small ovals
-  float ovals = 0.0;
-  if (uBands.w > 0.0) {
-    for (int i = 0; i < 12; i++) {
-      vec3 r = gSeed3(uSeed, uint(i) + 300u);
-      if (r.z > uBands.w) continue;
-      float la = uJovian > 0.5 && i < 7 ? -33.0 + 1.5 * (r.x - 0.5) : (r.x * 2.0 - 1.0) * 62.0;
-      float lo = uJovian > 0.5 && i < 7 ? float(i) * 24.0 + 30.0 + r.y * 8.0 : r.y * 360.0;
-      vec3 c = gLatLon(la, lo);
-      float rad = mix(0.016, 0.034, fract(r.z * 17.0));
-      float x = gAngle(d, c) / rad;
-      ovals = max(ovals, smoothstep(1.3, 0.6, x));
+    if (dot(d, c) > 0.0) {
+      spotE = sl.x * sl.x + sl.y * sl.y / 0.34;
+      // Elliptic twist (preserves the oval's aspect): fast in the ring, calmer in the core.
+      vec2 e = vec2(sl.x, sl.y / 0.58);
+      float r2 = dot(e, e);
+      float th = sign(-uSpot.x) * uSpot.w * (2.5 * exp(-r2 * 0.9) - 0.9 * exp(-r2 * 4.0));
+      float cs = cos(th), sn = sin(th);
+      e = vec2(cs * e.x - sn * e.y, sn * e.x + cs * e.y);
+      vec2 s2 = vec2(e.x, e.y * 0.58) * uSpot.z;
+      dv = normalize(c * dot(d, c) + east * s2.x + north * s2.y);
     }
   }
 
-  // ---- turbulence: zonally stretched noise displaces latitude (streaks, festoons, wavy belt edges)
-  vec3 q = vec3(d.x, d.y * 3.2, d.z);
+  // ---- vortices: anticyclonic ovals (white in the zones), cyclonic barges (dark in the belts), and many
+  //      unseen eddies that only stir the bands. Each one twists the sampling direction.
+  float ovals = 0.0, ovalRim = 0.0, barges = 0.0;
+  int nv = uJovian > 0.5 ? 30 : int(6.0 + 24.0 * uBands.w);
+  for (int i = 0; i < 30; i++) {
+    if (i >= nv) break;
+    vec3 r = gSeed3(uSeed, uint(i) + 300u);
+    float la, lo, rad, kind;   // kind: 1 white oval, -1 dark barge, 0 eddy
+    if (uJovian > 0.5) {
+      if (i < 6)       { la = -40.5 + 2.0 * (r.x - 0.5); lo = float(i) * 47.0 + 20.0 + r.y * 15.0; rad = mix(0.013, 0.02, r.z); kind = 1.0; }
+      else if (i == 6) { la = -33.0; lo = 250.0; rad = 0.026; kind = 1.0; }           // oval BA
+      else if (i < 11) { la = 15.5 + 1.5 * (r.x - 0.5); lo = float(i) * 83.0 + r.y * 30.0; rad = mix(0.010, 0.016, r.z); kind = -1.0; }
+      else if (i < 16) { la = (r.x > 0.5 ? 1.0 : -1.0) * mix(27.0, 52.0, r.y); lo = r.z * 360.0 + float(i) * 37.0; rad = mix(0.008, 0.014, fract(r.z * 13.0)); kind = 1.0; }
+      else             { la = (r.x * 2.0 - 1.0) * 60.0; lo = r.y * 360.0; rad = mix(0.015, 0.04, r.z); kind = 0.0; }
+    } else {
+      la = (r.x * 2.0 - 1.0) * 62.0; lo = r.y * 360.0;
+      // The first dozen slots may hold bright ovals with probability uBands.w (as many as before the
+      // vortex rework, same seeds and places); the rest only stir the bands.
+      kind = (i < 12 && r.z < uBands.w) ? 1.0 : 0.0;
+      rad = kind > 0.0 ? mix(0.016, 0.034, fract(r.z * 17.0)) : mix(0.012, 0.04, fract(r.z * 17.0));
+    }
+    vec3 c = gLatLon(la, lo);
+    float hemi = la < 0.0 ? -1.0 : 1.0;
+    float spin = (kind < 0.0 ? 1.0 : -1.0) * hemi * (kind == 0.0 ? mix(0.8, 1.8, fract(r.x * 7.0 + r.y)) : mix(2.2, 4.0, fract(r.x * 7.0 + r.y)));
+    dv = gTwist(dv, c, rad * (kind == 0.0 ? 1.0 : 1.6), spin * turb);
+    if (kind != 0.0) {
+      // Ovals are a little flattened along the flow.
+      vec3 o = d - c;
+      vec3 eastC = normalize(cross(vec3(0.0, 1.0, 0.0), c));
+      float ox = dot(o, eastC), oy = dot(o, cross(c, eastC));
+      float x = sqrt(ox * ox * 0.55 + oy * oy) / rad;
+      if (kind > 0.0) {
+        ovals = max(ovals, uJovian > 0.5 ? smoothstep(1.0, 0.45, x) : smoothstep(1.3, 0.6, x));
+        ovalRim = max(ovalRim, smoothstep(1.55, 1.05, x) * smoothstep(0.7, 1.05, x));
+      } else {
+        barges = max(barges, smoothstep(1.0, 0.55, x));
+      }
+    }
+  }
+
+  // ---- shear: the flow slides zonally at a rate that changes with latitude, so features drawn out along it
+  float latV = degrees(asin(clamp(dv.y, -1.0, 1.0)));
+  vec3 ds = gRotY(dv, zonalShear(radians(latV)) * turb);
+  vec3 q = vec3(ds.x, ds.y * 3.0, ds.z);
   vec3 w = gWarp(q * 2.2 + 1.3, 3, uSeed + 11u);
   float f1 = 3.4, f2 = 15.0, f3 = 60.0;
   float n1 = gFbm(q * f1 + w * 0.35, gOctaves(f1, 2.0, ta, 4), 2.0, 0.55, uSeed + 13u);
   float n2 = gFbm(q * f2 + w * 0.8, gOctaves(f2, 2.0, ta, 4), 2.0, 0.6, uSeed + 17u);
-  float n3 = gFbm(vec3(d.x, d.y * 2.0, d.z) * f3 + w * 1.5, gOctaves(f3, 2.0, ta, 4), 2.0, 0.6, uSeed + 19u);
-  float disp = (n1 * 5.5 + n2 * 2.2 + n3 * 0.7) * turb;        // degrees
+  float n3 = gFbm(vec3(ds.x, ds.y * 1.6, ds.z) * f3 + w * 1.5, gOctaves(f3, 2.0, ta, 4), 2.0, 0.6, uSeed + 19u);
+  // Belts are convective and churned; this nearly isotropic, strongly warped field supplies their texture.
+  vec3 w2 = gWarp(ds * 7.0 + 3.1, 2, uSeed + 43u);
+  float nt = gFbm(ds * 24.0 + w2 * 1.1, gOctaves(24.0, 2.0, ta, 5), 2.0, 0.58, uSeed + 47u);
+
+  float disp = (n1 * 5.0 + n2 * 1.8 + n3 * 0.5) * turb;        // degrees
   // The flow parts around the great storm.
   float around = exp(-spotE * 0.55) * uSpot.w;
-  disp += around * sign(sl.y) * degrees(uSpot.z) * 0.55 * (1.0 - smoothstep(0.0, 1.2, abs(sl.y)) * 0.5);
-  float lat = lat0 + disp;
+  disp += around * sign(sl.y) * degrees(uSpot.z) * 0.5 * (1.0 - smoothstep(0.0, 1.2, abs(sl.y)) * 0.5);
+  float lat = latV + disp;
 
   float belt = beltProfile(lat);
-  // Shear instabilities along belt edges: swirl the edge with fine noise.
+  // Shear instabilities along belt edges: the edge curls into small waves and eddies.
   float edge = 4.0 * belt * (1.0 - belt);
-  belt = clamp(belt + edge * (n2 * 1.3 + n3 * 0.9) * turb, 0.0, 1.0);
+  belt = clamp(belt + edge * (n2 * 1.1 + nt * 0.9) * turb, 0.0, 1.0);
   float b = belt * uBands.y;
 
   vec3 col = mix(uPal[0], uPal[1], b);
-  // Deep, darker cores inside belts; mottled brightness inside zones.
-  col = mix(col, uPal[2], b * smoothstep(0.1, 0.5, n2 + n1 * 0.6) * 0.75);
-  col *= 1.0 + (n3 * 0.22 + n2 * 0.16) * (0.35 + 0.65 * uBands.y);
+  // Deep, darker cores inside belts, broken by pale rifts; zones stay smoother and brighter.
+  float core = smoothstep(0.05, 0.45, n2 * 0.7 + n1 * 0.5 + nt * 0.5);
+  col = mix(col, uPal[2], b * core * 0.7);
+  float rift = smoothstep(0.18, 0.42, nt + n3 * 0.4) * smoothstep(0.35, 0.8, b);
+  col = mix(col, uPal[0] * 0.96, rift * 0.3 * turb);
+  col *= 1.0 + (nt * (0.10 + 0.22 * b) + n3 * 0.10 + n2 * 0.08) * (0.35 + 0.65 * uBands.y);
 
   if (uStyle == 0) {
-    // Blue-grey festoons trailing from belt edges into the bright zones.
-    float fest = edge * smoothstep(0.15, 0.5, n2 - n1 * 0.3) * (1.0 - b);
-    col = mix(col, uPal[3], fest * 0.45 * turb);
-    // Polar regions: darker, finely mottled.
-    float polar = smoothstep(52.0, 72.0, abs(lat0 + disp * 0.3));
-    col = mix(col, uPal[4] * (1.0 + n3 * 0.5), polar * 0.8);
+    if (uJovian > 0.5) {
+      // Colour provinces: a faintly ochre Equatorial Zone, a redder North Equatorial Belt, a paler south.
+      float ez = exp(-pow(lat / 7.0, 2.0));
+      col *= mix(vec3(1.0), vec3(1.03, 0.97, 0.86), ez * 0.8);
+      float neb = exp(-pow((lat - 13.0) / 6.0, 4.0));
+      col *= mix(vec3(1.0), vec3(1.05, 0.93, 0.86), neb);
+      // Festoons: blue-grey plumes trailing south-west from the NEB's southern edge into the EZ,
+      // with dark "hot spots" at their roots.
+      float lonF = lon0 * (13.0 / (2.0 * G_PI)) + (lat - 7.0) * 0.07 + n1 * 0.45 + n2 * 0.15;
+      float cell = fract(lonF) - 0.5;
+      float plume = exp(-pow(cell / mix(0.07, 0.16, smoothstep(7.5, 1.0, lat)), 2.0));
+      float strip = smoothstep(0.5, 2.5, lat) * smoothstep(9.5, 7.0, lat);
+      float fest = plume * strip * (0.6 + 0.4 * smoothstep(-0.2, 0.3, n2));
+      col = mix(col, uPal[3] * 0.72, fest * 0.7 * turb);
+      float hot = exp(-pow(cell / 0.07, 2.0)) * exp(-pow((lat - 7.3) / 0.9, 2.0));
+      col = mix(col, uPal[3] * 0.32, hot * 0.75 * turb);
+    } else {
+      // Blue-grey festoons trailing from belt edges into the bright zones.
+      float fest = edge * smoothstep(0.15, 0.5, n2 - n1 * 0.3) * (1.0 - b);
+      col = mix(col, uPal[3], fest * 0.4 * turb);
+    }
+    // Polar regions: darker, bluish-grey, mottled by small storms.
+    float polar = smoothstep(50.0, 72.0, abs(lat0 + disp * 0.3));
+    col = mix(col, uPal[4] * (1.0 + nt * 0.45 + n3 * 0.25), polar * 0.8);
   } else if (uStyle == 1) {
     // Ice giant: polar brightening and high white methane cirrus streaks.
     float polar = smoothstep(50.0, 85.0, abs(lat0));
     col = mix(col, uPal[4] * 1.06, polar * 0.5);
-    vec3 qc = vec3(d.x, d.y * 9.0, d.z);
+    vec3 qc = vec3(ds.x, ds.y * 9.0, ds.z);
     float cirrus = gRidged(qc * 9.0 + w, gOctaves(9.0, 2.0, ta, 5), 2.0, 0.55, uSeed + 23u);
     float where = smoothstep(0.1, 0.5, gFbm(d * 2.2 + 7.0, 3, 2.0, 0.5, uSeed + 29u)) * exp(-pow((abs(lat0) - 32.0) / 14.0, 2.0));
     col = mix(col, uPal[3], smoothstep(0.62, 0.9, cirrus) * where * uBands.w * 1.4);
@@ -628,19 +732,24 @@ vec3 gasColor(vec3 dIn, float ta) {
     col = mix(col, uPal[3], smoothstep(55.0, 80.0, abs(lat0)) * 0.4);
   }
 
-  // ---- ovals and the great storm on top
-  col = mix(col, mix(uPal[0] * 1.12, uPal[3], uStyle == 1 ? 0.6 : 0.0), ovals * 0.75);
+  // ---- ovals, barges and the great storm on top
+  vec3 ovalCol = mix(uPal[0] * 1.14, uPal[3], uStyle == 1 ? 0.6 : 0.0) * (1.0 + nt * 0.12);
+  col *= 1.0 - ovalRim * 0.16;
+  col = mix(col, ovalCol, ovals * 0.8);
+  col = mix(col, uPal[2] * vec3(1.0, 0.86, 0.80) * 0.85, barges * 0.75);
   if (uSpot.w > 0.0 && spotE < 4.0) {
-    // Spiral banding inside the vortex.
     float rr = sqrt(spotE);
-    float ang = atan(sl.y, sl.x) + (1.0 - smoothstep(0.0, 1.3, rr)) * 3.5 * sign(-uSpot.x);
-    vec3 sp = vec3(cos(ang) * rr, sin(ang) * rr, 0.37) * 3.0;
-    float swirl = gFbm(sp + float(uSeed % 97u), gOctaves(3.0 / uSpot.z, 2.0, ta, 4) + 1, 2.0, 0.55, uSeed + 37u);
-    float inside = smoothstep(1.05, 0.8, rr);
-    vec3 sc = uPal[5] * (1.0 + swirl * 0.5);
-    sc = mix(sc, sc * 0.72, smoothstep(0.55, 0.0, rr) * 0.5);      // darker eye
-    float collar = smoothstep(1.35, 1.05, rr) * (1.0 - inside);
-    col = mix(col, mix(uPal[0] * 1.08, uPal[3], uStyle == 1 ? 0.3 : 0.0), collar * 0.7 * uSpot.w);
+    float inside = smoothstep(1.02, 0.78, rr + nt * 0.1 + n3 * 0.05);
+    // Spiral structure comes from the twisted turbulence; the colour deepens toward a ring around a paler core.
+    float swirl = nt * 0.8 + n2 * 0.6 + n3 * 0.3;
+    vec3 sc = uPal[5] * (1.0 + swirl * 0.8);
+    float ring = exp(-pow((rr - 0.62) / 0.22, 2.0));
+    sc = mix(sc, uPal[5] * vec3(0.86, 0.78, 0.76), ring * 0.45);
+    sc = mix(sc, mix(uPal[5], uPal[0], 0.4), smoothstep(0.42, 0.0, rr) * 0.4);
+    // Red Spot Hollow: a pale, ragged collar where the belt is pushed aside.
+    float collar = smoothstep(1.5, 1.05, rr + n2 * 0.2) * (1.0 - inside);
+    col = mix(col, uPal[0] * mix(1.0, 1.04, uStyle == 1 ? 0.0 : 1.0), collar * 0.45 * uSpot.w);
+    if (uStyle == 1) sc = uPal[5] * (1.0 + swirl * 0.3);
     col = mix(col, sc, inside * uSpot.w);
   }
   return max(col, vec3(0.0));
