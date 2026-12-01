@@ -1,0 +1,119 @@
+/* Space exploration (Phase 6): Space programme panel, planner, exploration lists, Planet panel space section. */
+.gx-panel.is-space { width: 490px; }
+.gx-panel.is-space .gx-tabs { margin-bottom: 10px; }
+@container gx (max-width: 760px) {
+  .gx-panel.is-space { left: 0; right: 0; top: 114px; bottom: 68px; width: auto; max-width: none; border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; }
+}
+
+.gx-note.is-bad { border-color: rgba(255, 107, 129, 0.35); }
+.gx-note.is-bad .gx-icon { color: var(--danger); }
+.gx-tag.is-ok { color: var(--positive); border-color: rgba(95, 227, 161, 0.35); }
+.gx-tag.is-blocked, .gx-tag.is-failed { color: var(--danger); border-color: rgba(255, 107, 129, 0.35); }
+.gx-tag.is-completed { color: var(--positive); border-color: rgba(95, 227, 161, 0.3); }
+.gx-tag.is-in-transit, .gx-tag.is-launched, .gx-tag.is-arrived { color: var(--accent); border-color: rgba(127, 182, 255, 0.35); }
+dd.is-bad { color: var(--danger); }
+
+.gx-why { margin-top: 8px; font-size: 12.5px; }
+.gx-why summary { cursor: pointer; color: var(--text-2); padding: 3px 0; pointer-events: auto; }
+.gx-why > .gx-label { display: block; margin: 8px 0 4px; }
+.gx-why .gx-drivers li { grid-template-columns: minmax(0, 1fr) 56px 92px; }
+
+/* ---- progression ladder ---- */
+.gx-sladder { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.gx-sladder__step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; color: var(--text-3); }
+.gx-sladder__dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-strong); font-size: 11px; }
+.gx-sladder__body { min-width: 0; display: grid; gap: 3px; }
+.gx-sladder__body p { margin: 0; }
+.gx-sladder__step.is-reached { color: var(--text-2); }
+.gx-sladder__step.is-reached .gx-sladder__dot { border-color: var(--accent); color: var(--accent); }
+.gx-sladder__step.is-current { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.gx-sladder__step.is-current .gx-sladder__dot { background: var(--accent); color: #0b1030; }
+.gx-sladder__step.is-next { color: var(--text); border-style: dashed; border-color: var(--line-strong); }
+.gx-sladder__unlocks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-2); }
+.gx-sladder__unlocks li { display: flex; gap: 5px; align-items: baseline; }
+.gx-sladder__needs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+/* ---- infrastructure & settlements lists ---- */
+.gx-infra, .gx-settlements, .gx-missions, .gx-anoms, .gx-suggest, .gx-xsys, .gx-xlife, .gx-xbodies, .gx-outcome, .gx-reasons, .gx-incidents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gx-infra__item { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-soft); display: grid; gap: 4px; }
+.gx-infra__item.is-active { border-color: rgba(127, 182, 255, 0.3); }
+.gx-infra__head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gx-infra__head strong { flex: 1; min-width: 0; font-weight: 500; }
+.gx-infra__item p { margin: 0; }
+.gx-infra__lock { display: flex; gap: 4px; align-items: center; }
+
+.gx-settlements button, .gx-xsys button { pointer-events: auto; width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--glass-soft); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.gx-settlements button:hover, .gx-xsys button:hover, .gx-xbodies__main:hover { border-color: var(--line-strong); background: var(--glass-hover); }
+.gx-settlements button > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
+.gx-settlements small { font-size: 11.5px; }
+.gx-settlements__pop { white-space: nowrap; }
+.gx-settlements li.is-lost button, .gx-settlements li.is-abandoned button { opacity: 0.6; }
+.gx-xsys button strong { flex: 1; min-width: 0; font-weight: 500; }
+
+/* ---- missions ---- */
+.gx-mission { border: 1px solid var(--line); border-radius: 10px; background: var(--glass-soft); overflow: hidden; }
+.gx-mission > .gx-bar { margin: 0 10px 8px; width: auto; }
+.gx-mission__head { pointer-events: auto; width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.gx-mission__icon { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.gx-mission.is-failed .gx-mission__icon { background: rgba(255, 107, 129, 0.12); color: var(--danger); }
+.gx-mission__titles { flex: 1; min-width: 0; display: grid; font-size: 12.5px; }
+.gx-mission__titles strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-mission__titles .gx-dim { font-size: 11.5px; }
+.gx-mission__body { display: grid; gap: 8px; padding: 2px 10px 10px; }
+.gx-mission__body p { margin: 0; }
+.gx-mission__acts, .gx-plan__acts, .gx-settle__acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gx-plan__acts { margin-top: 10px; justify-content: flex-end; }
+.gx-outcome li, .gx-reasons li, .gx-incidents li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: baseline; font-size: 12.5px; color: var(--text-2); }
+.gx-outcome .gx-icon { color: var(--positive); }
+.gx-reasons { margin-bottom: 10px; padding: 8px 10px; border: 1px solid rgba(255, 107, 129, 0.3); border-radius: 10px; background: rgba(255, 107, 129, 0.06); }
+.gx-reasons .gx-icon, .gx-incidents .gx-icon { color: var(--danger); }
+
+/* ---- planner ---- */
+.gx-planner .gx-section > .gx-label { display: block; margin: 8px 0 4px; }
+.gx-planner .gx-select, .gx-planner .gx-input { width: 100%; }
+.gx-planner .gx-hint { margin: 6px 0 0; }
+.gx-plan__facts { margin-bottom: 8px; }
+.gx-plan > .gx-label { display: block; margin: 6px 0 4px; }
+
+/* ---- exploration ---- */
+.gx-suggest li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-soft); font-size: 12.5px; }
+.gx-suggest li > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.gx-suggest p { margin: 0; }
+.gx-xbodies li, .gx-xlife li { display: flex; align-items: center; gap: 6px; }
+.gx-xbodies__main { pointer-events: auto; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--glass-soft); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.gx-xbodies__name { flex: 1; min-width: 0; display: grid; }
+.gx-xbodies__name strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-xbodies__name small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-xbodies__marks { display: inline-flex; gap: 7px; align-items: center; color: var(--text-2); font-size: 11.5px; white-space: nowrap; }
+.gx-xbodies__marks > span { display: inline-flex; align-items: center; gap: 2px; }
+.gx-xbodies__suit small { opacity: 0.6; font-size: 10px; }
+.gx-xlife li > span { flex: 1; min-width: 0; display: grid; font-size: 12.5px; }
+.gx-more { margin-top: 6px; }
+
+.gx-anom { border: 1px solid var(--line); border-radius: 10px; background: var(--glass-soft); }
+.gx-anom.is-discovered { border-color: rgba(255, 193, 94, 0.3); }
+.gx-anom__head { pointer-events: auto; width: 100%; display: flex; gap: 9px; align-items: center; padding: 8px 10px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.gx-anom__head > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
+.gx-anom__head strong { font-weight: 500; }
+.gx-anom__head small { font-size: 11.5px; }
+.gx-anom.is-discovered .gx-anom__head > .gx-icon { color: var(--warning); }
+.gx-anom__body { display: grid; gap: 6px; padding: 0 10px 10px; font-size: 12.5px; }
+.gx-anom__body p { margin: 0; }
+.gx-anom__how { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+
+/* ---- Planet panel ---- */
+.gx-spacesec > .gx-label { display: block; margin: 10px 0 4px; }
+.gx-settle { display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid rgba(127, 182, 255, 0.3); border-radius: 10px; background: var(--glass-soft); }
+.gx-settle.is-lost, .gx-settle.is-abandoned { opacity: 0.7; border-color: var(--line); }
+.gx-settle__head { display: flex; gap: 9px; align-items: center; }
+.gx-settle__head > div { display: grid; font-size: 13px; }
+.gx-settle__head strong { font-weight: 500; }
+.gx-settle__head small { font-size: 11.5px; }
+.gx-settle > .gx-label { margin-top: 4px; }
+.gx-settle p { margin: 0; }
+.gx-settle .gx-facts.is-live { padding: 8px 10px; }
+.gx-settle__supply { align-self: start; }
+.gx-settle__supply button { display: inline-grid; justify-items: center; line-height: 1.15; }
+.gx-settle__supply small { font-size: 10.5px; color: var(--text-3); }
+.gx-planner > .gx-section + .gx-section { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+.gx-settle__lock, .gx-infra__lock { display: flex; gap: 5px; align-items: center; }

@@ -1,0 +1,108 @@
+/* Planetary panels (Planet, Stars & worlds) and the "viewing another system" chip — Phase 4. */
+.gx-panel.is-systems { width: 450px; }
+.gx-panel.is-planet { width: 440px; }
+
+.gx-fact.is-unknown dd { color: var(--text-3); font-weight: 400; font-style: italic; }
+.gx-facts.is-three { grid-template-columns: repeat(3, 1fr); }
+
+.gx-techlink { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; border: 0; background: none; color: var(--accent); font-size: inherit; cursor: pointer; text-align: left; }
+.gx-techlink:hover { text-decoration: underline; color: #b9d6ff; }
+.gx-techlink .gx-icon { opacity: 0.8; }
+.gx-techlinks { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
+
+.gx-elsewhere { align-items: center; }
+.gx-elsewhere > span { flex: 1; min-width: 0; }
+.gx-elsewhere .gx-icon { color: #ffd9a0 !important; margin-top: 0 !important; }
+
+/* ---- suitability ---- */
+.gx-suit__head { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--glass-soft); }
+.gx-suit__score { display: flex; align-items: baseline; gap: 4px; }
+.gx-suit__score strong { font-family: var(--font-display); font-size: 32px; font-weight: 500; line-height: 1; }
+.gx-suit__score small { color: var(--text-3); font-size: 11px; }
+.gx-suit__what { display: grid; gap: 1px; min-width: 0; font-size: 12px; }
+.gx-suit__grade { font-family: var(--font-display); font-size: 14.5px; font-weight: 500; }
+.gx-suit__head.is-pos .gx-suit__score strong, .gx-suit__head.is-pos .gx-suit__grade { color: var(--positive); }
+.gx-suit__head.is-warn .gx-suit__score strong, .gx-suit__head.is-warn .gx-suit__grade { color: var(--warning); }
+.gx-suit__head.is-neg .gx-suit__score strong, .gx-suit__head.is-neg .gx-suit__grade { color: #ff9c96; }
+.gx-suit__head.is-unknown .gx-suit__score strong { color: var(--text-3); }
+.gx-suit__summary { margin-top: 8px !important; font-size: 12.5px; color: var(--text-2); }
+.gx-suit .gx-hint { margin-top: 4px !important; }
+.gx-suit__factors { display: grid; gap: 2px; margin-top: 10px !important; }
+.gx-suit__factor summary { display: grid; grid-template-columns: 104px minmax(0, 1fr) 70px 40px; align-items: center; gap: 8px; padding: 4px 4px; border-radius: 7px; cursor: pointer; list-style: none; font-size: 12.5px; }
+.gx-suit__factor summary::-webkit-details-marker { display: none; }
+.gx-suit__factor summary:hover { background: var(--glass-soft); }
+.gx-suit__fname { color: var(--text-2); }
+.gx-suit__fval { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-suit__fbar { position: relative; height: 6px; border-radius: 99px; background: rgba(150, 175, 255, 0.12); overflow: hidden; }
+.gx-suit__fbar i { position: absolute; left: 0; top: 0; bottom: 0; background: #e2605a; border-radius: 99px; }
+.gx-suit__fbar b { position: absolute; top: 0; bottom: 0; background: rgba(95, 227, 161, 0.55); }
+.gx-suit__factor.is-none .gx-suit__fbar i, .gx-suit__factor.is-minor .gx-suit__fbar i { background: var(--warning); }
+.gx-suit__fpen { text-align: right; font-weight: 500; }
+.gx-suit__factor.is-severe .gx-suit__fpen, .gx-suit__factor.is-lethal .gx-suit__fpen { color: #ff9c96; }
+.gx-suit__factor.is-none .gx-suit__fpen { color: var(--positive); }
+.gx-suit__factor.is-unknown .gx-suit__fval, .gx-suit__factor.is-unknown .gx-suit__fpen { color: var(--text-3); font-style: italic; }
+.gx-suit__fbody { display: grid; gap: 4px; padding: 4px 6px 10px 10px; margin-left: 4px; border-left: 2px solid var(--line); font-size: 12px; color: var(--text-2); }
+.gx-suit__mit { display: grid; gap: 2px; margin-top: 2px !important; }
+.gx-suit__mit li { display: flex; align-items: center; gap: 6px; }
+.gx-suit__mit li.is-done .gx-icon:first-child { color: var(--positive); }
+.gx-suit__mit .gx-dim { margin-left: auto; white-space: nowrap; }
+.gx-suit__imps { display: grid; gap: 6px; margin-top: 12px; }
+.gx-suit__imps ul { display: grid; gap: 4px; }
+.gx-suit__imp { display: grid; grid-template-columns: minmax(0, 1fr) 46px 86px; align-items: center; gap: 8px; font-size: 12.5px; }
+.gx-suit__gain { color: var(--positive); text-align: right; font-weight: 500; }
+.gx-suit__acts { display: flex; justify-content: flex-end; font-size: 11.5px; }
+
+/* ---- climate, biomes, hazards ---- */
+.gx-zones { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 11.5px; }
+.gx-zones th { text-align: left; font-weight: 500; color: var(--text-3); font-size: 10.5px; padding: 0 4px 4px; border-bottom: 1px solid var(--line); }
+.gx-zones td { padding: 3px 4px; white-space: nowrap; }
+.gx-zones td:first-child { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
+.gx-zones td:first-child .gx-icon { color: #5ac0f0; }
+.gx-zones td:last-child { width: 58px; }
+.gx-weather { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 !important; font-size: 12.5px; color: var(--text-2); }
+.gx-weather .gx-icon { margin-top: 3px; color: var(--text-3); }
+.gx-biomes { margin: 8px 0 12px !important; }
+.gx-hazards { display: grid; gap: 8px; }
+.gx-hazards li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 60px; gap: 9px; align-items: center; font-size: 12.5px; }
+.gx-hazards li > .gx-icon { color: var(--warning); }
+.gx-hazards strong { display: block; font-weight: 500; }
+.gx-hazards small { display: block; color: var(--text-3); font-size: 11.5px; }
+
+/* ---- Stars & worlds ---- */
+.gx-sysview__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.gx-sysview__head h3 { font-family: var(--font-display); font-size: 16px; font-weight: 500; }
+.gx-sysbodies { display: grid; gap: 1px; }
+.gx-sysbody > button, .gx-sysbody.gx-sysbody__head { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 70px 62px 34px; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 7px; background: none; text-align: left; font-size: 12px; cursor: pointer; pointer-events: auto; }
+.gx-sysbody.gx-sysbody__head { margin-top: 12px; font-size: 10.5px; color: var(--text-3); cursor: default; border-bottom: 1px solid var(--line); border-radius: 0; }
+.gx-sysbody > button:hover { background: var(--glass-soft); }
+.gx-sysbody__name { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-sysbody.is-moon .gx-sysbody__name { padding-left: 12px; color: var(--text-2); font-size: 11.5px; }
+.gx-sysbody__class { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-sysbody__num { color: var(--text-3); text-align: right; white-space: nowrap; }
+.gx-sysbody__suit { text-align: right; font-weight: 500; }
+.gx-sysbody__head span:nth-child(n+3) { text-align: right; }
+
+.gx-systems { display: grid; gap: 2px; }
+.gx-system { pointer-events: auto; display: grid; grid-template-columns: 10px minmax(0, 1fr) 58px 118px 26px; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; font-size: 12.5px; cursor: pointer; }
+.gx-system:hover { background: var(--glass-soft); }
+.gx-system.is-selected { background: var(--accent-soft); border-color: rgba(127, 182, 255, 0.4); }
+.gx-system__dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.gx-system__name { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-system__name small { color: var(--text-3); font-size: 10.5px; }
+.gx-system__dist { color: var(--text-2); text-align: right; white-space: nowrap; }
+.gx-system__know { color: var(--text-3); font-size: 11.5px; white-space: nowrap; }
+.gx-system__suit { text-align: right; font-weight: 500; color: var(--text-2); }
+.gx-system__suit.is-good { color: var(--positive); }
+.gx-system__suit.is-mid { color: var(--warning); }
+
+/* ---- HUD chip while another system is in view ---- */
+.gx-away { display: flex; align-items: center; gap: 9px; padding: 5px 6px 5px 12px; border-radius: 12px; font-size: 12.5px; color: var(--text-2); }
+.gx-away > .gx-icon { color: #ffd9a0; }
+.gx-away strong { color: var(--text); font-weight: 500; }
+
+@container gx (max-width: 760px) {
+  .gx-panel.is-systems, .gx-panel.is-planet { left: 0; right: 0; top: 114px; bottom: 68px; width: auto; max-width: none; border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; }
+}
+.gx-next > span, .gx-unknown > span, .gx-sysview .gx-note > span { flex: 1; min-width: 0; }
+/* The technology tree spans the screen: the event feed would sit on top of its detail pane. */
+.gx-game:has(.gx-panel.is-technology) .gx-feed { display: none; }

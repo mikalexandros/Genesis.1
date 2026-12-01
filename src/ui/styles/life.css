@@ -1,0 +1,97 @@
+/* Alien life (Phase 5): Life section of the Planet panel, Life & species panel, portraits. */
+.gx-panel.is-life { width: 470px; }
+
+/* ---- stage ladder (1..9 + post-civilization state) ---- */
+.gx-ladder { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 6px 0 2px !important; padding: 0; list-style: none; }
+.gx-ladder__step { display: grid; grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 5px 6px; border: 1px solid var(--line); border-radius: 8px; font-size: 11.5px; line-height: 1.25; color: var(--text-3); }
+.gx-ladder__dot { grid-row: span 2; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-strong); }
+.gx-ladder__name { min-width: 0; }
+.gx-ladder__when { font-size: 10.5px; color: var(--text-3); }
+.gx-ladder__step.is-reached { color: var(--text-2); }
+.gx-ladder__step.is-reached .gx-ladder__dot { border-color: var(--accent); color: var(--accent); }
+.gx-ladder__step.is-current { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.gx-ladder__step.is-current .gx-ladder__dot { background: var(--accent); border-color: var(--accent); color: #0b1030; }
+.gx-ladder__step.is-post { grid-column: 1 / -1; border-color: rgba(255, 193, 94, 0.5); background: rgba(255, 193, 94, 0.08); }
+.gx-ladder__step.is-post .gx-ladder__dot { background: var(--warning); border-color: var(--warning); }
+
+.gx-tag.is-life { color: var(--positive); border-color: rgba(95, 227, 161, 0.35); }
+.gx-tag.is-life.is-intel { color: #ffd38a; border-color: rgba(255, 193, 94, 0.45); }
+.gx-tag.is-life.is-post { color: var(--warning); border-color: rgba(255, 193, 94, 0.45); }
+.gx-tag.is-biosignature { color: var(--positive); border-color: rgba(95, 227, 161, 0.3); }
+.gx-tag.is-technosignature { color: #ffd38a; border-color: rgba(255, 193, 94, 0.4); }
+
+.gx-life__epoch { display: flex; align-items: flex-start; gap: 6px; }
+.gx-life__summary { margin-top: 8px !important; font-size: 12.5px; color: var(--text-2); }
+.gx-life .gx-facts { margin-top: 8px; }
+.gx-life__how { margin-top: 10px; }
+.gx-life__finds, .gx-life__next { display: grid; gap: 4px; margin-top: 4px !important; padding: 0; list-style: none; }
+.gx-life__finds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; font-size: 12.5px; }
+.gx-life__finds li > :nth-child(3) { grid-column: 1 / -1; justify-self: start; font-size: 12px; }
+.gx-life__links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
+.gx-life__next { margin-top: 10px !important; }
+.gx-life__ruins .gx-icon { color: var(--warning) !important; }
+
+.gx-sigs { display: grid; gap: 4px; margin-top: 6px !important; padding: 0; list-style: none; }
+.gx-sig { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; align-items: center; font-size: 12.5px; }
+.gx-sig small { grid-column: 2; }
+.gx-sig.is-biosignature .gx-icon { color: var(--positive); }
+.gx-sig.is-technosignature .gx-icon { color: #ffd38a; }
+
+/* ---- panel ---- */
+.gx-panel.is-life .gx-tabs { margin-bottom: 10px; }
+.gx-prog__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.gx-prog__row .gx-select { flex: 1; min-width: 220px; }
+
+.gx-finds { display: grid; gap: 8px; padding: 0; list-style: none; }
+.gx-find { padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--glass-soft); }
+.gx-find__head { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.gx-find__head strong { flex: 1; min-width: 0; font-weight: 500; }
+.gx-find.is-biosignature .gx-find__head .gx-icon { color: var(--positive); }
+.gx-find.is-technosignature .gx-find__head .gx-icon { color: #ffd38a; }
+.gx-find__where { margin-top: 3px !important; font-size: 12px; color: var(--text-2); }
+.gx-find__text { margin-top: 3px !important; font-size: 11.5px; line-height: 1.4; }
+.gx-find__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+
+.gx-sigdefs { display: grid; gap: 5px; padding: 0; list-style: none; }
+.gx-sigdefs li { display: grid; grid-template-columns: 52px minmax(0, 1fr); column-gap: 8px; align-items: baseline; font-size: 12.5px; }
+.gx-sigdefs .gx-tag { justify-content: center; padding: 1px 6px; font-size: 10.5px; }
+.gx-sigdefs small { grid-column: 2; line-height: 1.35; }
+
+.gx-species-list { display: grid; gap: 8px; }
+.gx-species, .gx-acv { border: 1px solid var(--line); border-radius: 12px; background: var(--glass-soft); overflow: hidden; }
+.gx-species.is-open, .gx-acv.is-open { border-color: var(--line-strong); }
+.gx-species__head, .gx-acv__head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 11px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.gx-species__head:hover, .gx-acv__head:hover { background: var(--glass-hover); }
+.gx-species__head > .gx-icon, .gx-acv__head > .gx-icon { flex: none; transform: rotate(90deg); opacity: 0.6; transition: transform 0.2s var(--ease); }
+.gx-species.is-open .gx-species__head > .gx-icon, .gx-acv.is-open .gx-acv__head > .gx-icon { transform: rotate(-90deg); }
+.gx-species__titles { display: grid; gap: 1px; flex: 1; min-width: 0; font-size: 12px; }
+.gx-species__titles strong { font-family: var(--font-display); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.gx-species__pic { flex: none; }
+.gx-species__body, .gx-acv__body { padding: 0 11px 11px; }
+.gx-species__body > .gx-facts { margin-top: 4px; }
+.gx-species__body .gx-section, .gx-acv__body .gx-section { margin-top: 12px; }
+
+.gx-portrait { display: block; border-radius: 10px; border: 1px solid var(--line); }
+.gx-portrait.is-unknown { display: grid; place-items: center; font-family: var(--font-display); font-size: 22px; color: var(--text-3); background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0 6px, transparent 6px 12px); }
+
+.gx-acv__badge { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-strong); color: #ffd38a; }
+.gx-acv__badge.is-s9, .gx-acv__badge.is-s8 { border-color: #ffd38a; box-shadow: 0 0 12px rgba(255, 211, 138, 0.25); }
+.gx-acv__badge.is-sx { color: var(--warning); border-color: var(--warning); }
+.gx-acv__epoch { display: flex; align-items: flex-start; gap: 6px; padding: 0 12px 9px 12px !important; margin: 0 !important; }
+.gx-acv__epoch .gx-icon, .gx-life__epoch .gx-icon { flex: none; margin-top: 2px; }
+.gx-acv__body > .gx-facts { margin-top: 10px; }
+.gx-acv__history { display: grid; gap: 0; padding: 0 0 0 12px; list-style: none; border-left: 1px solid var(--line-strong); }
+.gx-acv__history li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px 0 6px 10px; font-size: 12.5px; }
+.gx-acv__history li::before { content: ''; position: absolute; left: -16px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.gx-acv__history li[data-kind='collapse']::before, .gx-acv__history li[data-kind='extinction']::before { background: var(--danger); }
+.gx-acv__history strong { font-weight: 500; font-size: 11.5px; color: var(--text-2); }
+
+.gx-life__sample { margin-bottom: 4px; }
+.gx-lifebars { display: grid; gap: 3px; padding: 0; list-style: none; }
+.gx-lifebars li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 54px; align-items: center; gap: 8px; font-size: 12px; }
+.gx-lifebars__name { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-lifebars__bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); overflow: hidden; }
+.gx-lifebars__bar i { display: block; height: 100%; border-radius: 4px; background: var(--grad); }
+.gx-lifebars__n { text-align: right; font-variant-numeric: tabular-nums; }
+
+.gx-major__foot { flex-wrap: wrap; }
