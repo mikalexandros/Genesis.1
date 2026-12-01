@@ -76,7 +76,10 @@ void main() {
   float clump = fbm(vec3(p * 0.9, uSeed + 3.0), 5);
   float fine = fbm(vec3(p * 3.2, uSeed + 7.0), 5);
   float knots = clamp(clump * 1.6 - 0.45, 0.0, 1.0);
-  float arms = (major + minor) * armMask * (0.35 + 1.4 * knots) + spur * (0.4 + knots);
+  // Arms are chains of star clouds, not smooth ropes: brightness follows the clumps with high contrast,
+  // and fine 'feathers' break the arm edges.
+  float feather = 0.65 + 0.7 * fbm(vec3(p * 1.8 + vec2(s * 3.0, 0.0), uSeed + 13.0), 3);
+  float arms = (major + minor) * armMask * (0.15 + 1.9 * knots * knots) * feather + spur * (0.4 + knots);
   float disc = exp(-r / 8.5) * (1.0 - smoothstep(40.0, 52.0, r));
   // Bar (~27° to the Sun-centre line) and bulge.
   float ca = cos(0.47), sa = sin(0.47);
@@ -85,14 +88,14 @@ void main() {
   float bulge = exp(-pow(r / 1.8, 1.2));
 
   vec3 old = vec3(1.0, 0.82, 0.62);
-  vec3 young = vec3(0.6, 0.74, 1.0);
+  vec3 young = vec3(0.50, 0.67, 1.0);
   vec3 core = vec3(1.0, 0.8, 0.52);
   vec3 col = old * disc * (0.12 + 0.18 * clump)
-           + young * disc * arms * 1.35
-           + core * (bulge * 2.6 + bar * 0.9);
+           + young * disc * arms * 1.15
+           + core * (bulge * 2.6 + bar * 1.5);
   // HII regions: pink knots strung along the arms; young clusters: blue-white sparks.
   float hii = pow(clamp(fine * 1.35 - 0.38, 0.0, 1.0), 6.0) * (major + minor) * armMask * disc;
-  col += vec3(1.0, 0.3, 0.5) * hii * 7.0;
+  col += vec3(1.0, 0.3, 0.5) * hii * 10.0;
   float cl = pow(clamp(fbm(vec3(p * 7.0, uSeed + 11.0), 3) * 1.45 - 0.42, 0.0, 1.0), 7.0) * (major + minor + spur) * disc;
   col += vec3(0.75, 0.88, 1.0) * cl * 9.0;
   // Dust: lanes hugging the arms' inner (trailing) edge, filaments over the inner disc.

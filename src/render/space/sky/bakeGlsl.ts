@@ -43,10 +43,14 @@ vec3 faceDir(int f, vec2 ab) {
   return vec3(-ab.x, -ab.y, -1.0);
 }
 
-const vec3 DISC_COLOR = vec3(0.50, 0.62, 1.0);
-const vec3 ARM_COLOR = vec3(0.40, 0.56, 1.0);
-const vec3 BULGE_COLOR = vec3(1.0, 0.62, 0.40);
-const vec3 EXTINCTION = vec3(0.72, 1.0, 1.42);   // dust reddens what shines through it
+// Old disc light is close to neutral (a little warm); young arm populations are bluer; the bulge is
+// an old, metal-rich K-giant glow.
+const vec3 DISC_COLOR = vec3(0.80, 0.80, 0.90);
+const vec3 ARM_COLOR = vec3(0.52, 0.66, 1.0);
+const vec3 BULGE_COLOR = vec3(1.0, 0.70, 0.46);
+const vec3 EXTINCTION = vec3(0.66, 1.0, 1.50);   // dust reddens what shines through it
+// Dust is not black: it scatters the galaxy's own starlight back, brown and faint.
+const vec3 DUST_ALBEDO = vec3(0.24, 0.17, 0.11);
 
 /* Emission and dust along one line of sight. Returns light; trans = what survives from infinity. */
 vec3 milkyWay(vec3 g, float angular, out vec3 trans) {
@@ -78,12 +82,13 @@ vec3 milkyWay(vec3 g, float angular, out vec3 trans) {
     // Dust: a thin layer, clumped into lanes. Finer octaves are dropped with distance so the
     // far side of the galaxy does not alias.
     float n = fbm(p * vec3(1.7, 4.6, 1.7) + uSeed * 3.1, t < 9.0 ? 5 : (t < 25.0 ? 4 : 3));
-    float lanes = smoothstep(0.36, 0.74, n);
-    float dust = exp(-R / 28.0) * exp(-ay / 0.15) * (0.10 + 3.2 * lanes) * (0.55 + 0.9 * arm) * angular;
+    float lanes = smoothstep(0.38, 0.78, n);
+    float dust = exp(-R / 28.0) * exp(-ay / 0.15) * (0.10 + 2.7 * lanes) * (0.55 + 0.9 * arm) * angular;
     dust *= smoothstep(0.0, 0.35, t);           // nothing right in front of the lens
 
     vec3 dTau = EXTINCTION * dust * 0.6 * dt;
     vec3 emit = disc * DISC_COLOR * 0.95 + young * ARM_COLOR * 0.9 + bulge * BULGE_COLOR;
+    emit += dust * DUST_ALBEDO * (disc * 1.4 + bulge * 0.35);
     light += emit * exp(-tau - 0.5 * dTau) * dt;
     tau += dTau;
   }
@@ -115,8 +120,12 @@ void main() {
 
   // Wispy angular structure of the dust, on top of the spatial lanes.
   vec3 q = g * vec3(7.0, 17.0, 7.0) + uSeed;
-  float wisp = fbm(q + 1.6 * fbm(q * 0.6 + 4.0, 3), 5);
-  float angular = mix(0.2, 2.4, smoothstep(0.28, 0.74, wisp));
+  vec3 warp = vec3(fbm(q * 0.6 + 4.0, 3), fbm(q * 0.6 + 11.0, 3), fbm(q * 0.6 + 23.0, 3));
+  float wisp = fbm(q + 1.6 * warp, 5);
+  // Fine filaments threaded through the clouds (dark nebulae are stringy, not blobs). Stretched
+  // along the plane, and the same warp bends them with the larger clouds.
+  float fil = ridged(g * vec3(26.0, 58.0, 26.0) + 3.0 * warp + uSeed * 1.7, 4);
+  float angular = mix(0.15, 2.3, smoothstep(0.30, 0.76, wisp)) * (0.55 + 0.9 * fil * fil);
 
   vec3 trans;
   vec3 mw = milkyWay(g, angular, trans);
@@ -152,6 +161,14 @@ void main() {
     }
   }
 
+  // Hα knots (star-forming regions) strung along the plane, behind the same dust.
+  {
+    float plane = exp(-abs(g.y) / 0.035);
+    float k = fbm(g * 42.0 + uSeed * 5.3, 4);
+    float knot = smoothstep(0.62, 0.80, k) * fbm(g * 140.0 + 7.0, 3);
+    col += vec3(1.0, 0.24, 0.34) * knot * plane * 0.055 * (0.25 + 0.75 * tr);
+  }
+
   // Distant galaxies: small elliptical smudges, hidden behind the dust of the plane.
   for (int i = 0; i < ${GALAXY_COUNT}; i++) {
     vec3 c = uGalaxyPos[i].xyz;
@@ -177,7 +194,8 @@ void main() {
   vec3 stars = carpet(dir, s, uSeed, density) * 0.34
              + carpet(dir.zxy, s * 0.58, uSeed + 31.0, density * 0.8) * 0.5;
   // A small cube cannot resolve them: there they would read as blobs, so they are toned down.
-  col += stars * (0.4 + 0.6 * tr) * clamp(uTexSize / 1024.0, 0.4, 1.0);
+  float res = clamp(uTexSize / 1024.0, 0.0, 1.0);
+  col += stars * (0.4 + 0.6 * tr) * clamp(res * res, 0.2, 1.0);
 
   // Hide quantisation of the packed-float target.
   col *= 1.0 + (hash31(vec3(gl_FragCoord.xy, float(uFace) + uSeed)) - 0.5) * 0.02;
