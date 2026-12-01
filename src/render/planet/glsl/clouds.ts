@@ -24,14 +24,49 @@ out vec4 outColor;
 
 #define N_STORMS 14
 
+/** Jittered 3D cellular noise: x = distance to the nearest feature point, y = to the second nearest. */
+vec2 cWorley(vec3 x, uint s) {
+  vec3 i = floor(x);
+  vec3 f = x - i;
+  ivec3 p = ivec3(i);
+  float f1 = 9.0, f2 = 9.0;
+  for (int k = 0; k < 27; k++) {
+    ivec3 o = ivec3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
+    vec3 r = vec3(o) + 0.12 + 0.76 * gHash3(p + o, s) - f;
+    float dd = dot(r, r);
+    if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }
+  }
+  return sqrt(vec2(f1, f2));
+}
+
+/** 0..1 weight of a feature of frequency f that a texel of angular size ta resolves (fades instead of aliasing). */
+float cResolve(float f, float ta) { return smoothstep(0.6, 1.6, 1.0 / (f * ta * 3.0)); }
+
+/**
+ * Mesoscale convective texture, -0.5..0.5: blends closed stratocumulus cells (cloudy cells, narrow clear
+ * lanes), open cells (cloud rings around clear centres) and popcorn cumulus (isolated puffs) by regime.
+ */
+float cCells(vec3 q, float f, float regime, float popcorn, uint s) {
+  vec2 w = cWorley(q * f, s);
+  float edge = w.y - w.x;                                   // 0 on cell walls
+  // Each pattern is roughly zero-mean, so the texture redistributes cloud rather than removing it.
+  float closed = smoothstep(0.03, 0.2, edge) - 0.78;        // cell interiors cloudy
+  float open = 0.35 - smoothstep(0.1, 0.42, edge);         // walls cloudy, centres clear
+  float puff = 0.3 - smoothstep(0.25, 0.65, w.x);           // isolated round puffs
+  float v = mix(closed, open, smoothstep(0.55, 0.9, regime));
+  return mix(v, puff, popcorn);
+}
+
 float cloudField(vec3 d, float ta) {
   float s = d.y;
   float al = asin(clamp(abs(s), 0.0, 1.0));
 
-  // --- mid-latitude cyclones: swirl the noise domain and add a comma-shaped spiral band.
+  // --- mid-latitude cyclones: a gentle swirl of the large-scale domain and a broad comma-shaped band.
+  // The swirl is kept small and smooth (strong differential rotation combs fine noise into concentric
+  // lines); the small scales are barely swirled so convective cells stay round.
   vec3 p = d;
+  vec3 pm = d;
   float arms = 0.0;
-  float calm = 0.0;
   for (int i = 0; i < N_STORMS; i++) {
     vec3 r = gSeed3(uSeed, uint(i) + 100u);
     float hemi = (i % 2 == 0) ? 1.0 : -1.0;
@@ -40,53 +75,75 @@ float cloudField(vec3 d, float ta) {
     vec3 c = vec3(cos(clat) * cos(clon), sin(clat), -cos(clat) * sin(clon));
     float R = mix(0.15, 0.30, r.z);
     float x = acos(clamp(dot(d, c), -1.0, 1.0)) / R;
-    if (x < 2.6) {
-      float env = exp(-x * x * 0.75);
+    if (x < 3.0) {
+      float fade = smoothstep(3.0, 2.3, x);              // no seam at the cut-off radius
+      float env = exp(-x * x * 0.6) * fade;
       // Cyclonic rotation: counter-clockwise in the north, clockwise in the south.
-      float twist = hemi * 2.6 * env / (0.3 + x);
-      p = gRotAxis(p, c, twist * uCyclones);
+      float twist = hemi * 2.3 * env / (0.42 + x) * uCyclones;
+      p = gRotAxis(p, c, twist);
+      pm = gRotAxis(pm, c, twist * 0.2);
       vec3 e1 = gPerp(c);
       vec3 e2 = cross(c, e1);
       float phi = atan(dot(d, e2), dot(d, e1));
-      float sp = cos(phi + hemi * 3.4 * log(x + 0.06) + r.x * G_TAU);
-      float band = smoothstep(0.25, 0.95, 0.5 + 0.5 * sp);
-      float eye = smoothstep(0.0, 0.22, x);
-      arms += env * eye * (band * 1.15 - 0.42) * uCyclones;
-      calm += env;
+      // One broad logarithmic arm (the comma head wrapping into the centre) ...
+      float sp = cos(phi + hemi * 2.3 * log(x + 0.12) + r.x * G_TAU);
+      float band = smoothstep(0.05, 0.85, 0.5 + 0.5 * sp);
+      // ... whose tail (the trailing cold front) reaches further out on one side only.
+      float side = 0.5 + 0.5 * cos(phi + hemi * 1.2 * log(x + 0.12) + r.x * G_TAU - 0.9 * hemi);
+      float tail = exp(-x * x * 0.18) * fade * smoothstep(0.55, 1.0, side) * smoothstep(0.6, 1.4, x);
+      float dry = smoothstep(0.0, 0.35, x);                  // small clear centre / dry slot
+      arms += ((env * band * dry) * 1.1 + tail * 0.55 - env * 0.32) * uCyclones;
     }
   }
 
-  // --- multi-scale turbulence in the (swirled) domain.
-  vec3 w = gWarp(p * 1.7 + 4.2, 3, uSeed + 7u);
-  vec3 q = p + w * 0.22;
-  // Zonal stretch: sample slower along latitude circles.
+  // --- large (synoptic) scale in the swirled domain.
+  vec3 w = gWarp(p * 1.6 + 4.2, 3, uSeed + 7u);
+  vec3 q = p + w * 0.2;
   vec3 qs = vec3(q.x, q.y * (1.0 + 2.2 * uStreak), q.z);
-  float n1 = gFbm(qs * 3.1, 4, 2.0, 0.55, uSeed + 11u);
-  int o2 = gOctaves(13.0, 2.07, ta, 6);
-  vec3 w2 = gWarp(q * 6.0, 2, uSeed + 19u);
-  float n2 = gFbm((qs + w2 * 0.06) * 13.0, o2, 2.07, 0.58, uSeed + 23u);
-  // Cellular convection (popcorn / closed cells): billowy and positive.
-  int o3 = gOctaves(38.0, 2.0, ta, 4);
-  float cells = 0.0;
-  if (o3 > 0) {
-    float b = 0.5, f = 38.0;
-    for (int i = 0; i < o3; i++) {
-      cells += b * (1.0 - 2.0 * abs(gNoise(q * f + w2 * 0.3, uSeed + 31u + uint(i))));
-      b *= 0.5; f *= 2.0;
-    }
-  }
+  float n1 = gFbm(qs * 2.9, 4, 2.0, 0.52, uSeed + 11u);
+
+  // --- mesoscale in the barely swirled domain (keeps its shape, no combing).
+  vec3 wm = gWarp(pm * 5.0 + 1.3, 2, uSeed + 19u);
+  vec3 qm = pm + w * 0.2 + wm * 0.035;
+  vec3 qms = vec3(qm.x, qm.y * (1.0 + 2.2 * uStreak), qm.z);
+  int o2 = gOctaves(11.0, 2.1, ta, 6);
+  float n2 = gFbm(qms * 11.0, o2, 2.1, 0.55, uSeed + 23u);
 
   // --- zonal climatology (coverage bias by latitude).
   float deg = degrees(al);
-  float itcz = exp(-pow((degrees(asin(clamp(s, -1.0, 1.0))) - 6.0) / 7.5, 2.0));
+  float lat = degrees(asin(clamp(s, -1.0, 1.0)));
+  float itcz = exp(-pow((lat - 6.0) / 9.0, 2.0));
   float subtropic = exp(-pow((deg - 24.0) / 9.5, 2.0));
   float storm = exp(-pow((deg - 52.0) / 13.0, 2.0));
   float polar = smoothstep(66.0, 84.0, deg);
-  float clim = 0.34 * itcz - 0.30 * subtropic + 0.22 * storm + 0.06 * polar;
 
-  float c = 0.5 + clim * uZonal + n1 * 0.95 + n2 * 0.5 + arms * 0.42;
-  // Convective texture where it is already cloudy-ish; the ITCZ is the most cellular.
-  c += cells * (0.10 + 0.16 * itcz * uZonal) * smoothstep(0.25, 0.6, c);
+  // ITCZ: not a solid belt but a chain of mesoscale convective clusters (round anvil blobs) with
+  // clear or popcorn-cumulus gaps between them.
+  float cl = gFbm(qm * vec3(5.5, 9.0, 5.5) + 3.7, 3, 2.0, 0.5, uSeed + 41u);
+  float clusters = smoothstep(-0.08, 0.2, cl + 0.15 * n2);
+  float clim = itcz * (0.6 * clusters - 0.04) - 0.30 * subtropic + 0.22 * storm + 0.06 * polar;
+
+  float c = 0.62 + clim * uZonal + n1 * 0.95 + n2 * 0.42 + arms * 0.48;
+
+  // --- cellular convection where the sky is partly cloudy: thick decks stay solid, clear air stays clear.
+  // Regime: closed stratocumulus decks over the cool subtropics, open cells in cold outbreaks behind
+  // storms, popcorn cumulus in the moist tropics.
+  float regime = 0.5 + gNoise(q * 3.3 + 9.1, uSeed + 53u) * 0.9 + 0.25 * storm - 0.25 * subtropic;
+  float popcorn = gSat(itcz * 1.2 + 0.4 * exp(-pow(deg / 14.0, 2.0))) * 0.85;
+  // Cloud streets: cells drawn out along the (zonal) wind in places.
+  float street = smoothstep(0.1, 0.5, gNoise(q * 2.2 + 17.0, uSeed + 59u)) * (1.0 - itcz);
+  vec3 qc = qm + wm * 0.01;
+  qc = vec3(qc.x, qc.y * (1.0 + 1.3 * street), qc.z) * vec3(1.0 - 0.45 * street, 1.0, 1.0 - 0.45 * street);
+  float cells = cCells(qc, 60.0, regime, popcorn, uSeed + 31u) * cResolve(60.0, ta)
+              + 0.4 * cCells(qc + 0.37, 150.0, regime, popcorn, uSeed + 37u) * cResolve(150.0, ta);
+  float partly = smoothstep(0.26, 0.6, c) * (1.0 - smoothstep(0.86, 1.15, c));
+  c += cells * 0.26 * partly;
+
+  // Thin high cirrus: faint wind-sheared wisps that only just reach the threshold.
+  vec3 qi = q + w * 0.25;
+  float ci = gFbm(vec3(qi.x * 5.0, qi.y * 15.0, qi.z * 5.0) + 2.1, gOctaves(15.0, 2.0, ta, 4), 2.0, 0.55, uSeed + 67u);
+  float ciMask = smoothstep(0.0, 0.35, gNoise(q * 2.4 + 5.3, uSeed + 71u));
+  c = max(c, 0.5 + uZonal * 0.1 * (storm + itcz) + (ci * 0.55 - 0.04) * ciMask);
   return c;
 }
 
