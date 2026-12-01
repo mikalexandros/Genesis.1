@@ -10,3 +10,5 @@ import { createGalaxyView, createOrbitView, createSkyView, createSpaceTrafficVie
 export function createRenderer(opts: RendererOptions): RenderHost {
   return createRendererWith({ createPlanetView, createSkyView, createStarView, createOrbitView, createSpaceTrafficView, createGalaxyView }, opts);
 }
+
+export { WebGLUnavailableError, type WebGLFailureReason } from './engine/context';

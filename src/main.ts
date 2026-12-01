@@ -1,31 +1,101 @@
 import { GameApp } from '@/app/GameApp';
-import { createRenderer } from '@/render';
+import { WebGLUnavailableError, createRenderer } from '@/render';
 import { mountUI } from '@/ui';
 
-function fatal(message: string): void {
+interface FatalInfo {
+  title: string;
+  message: string;
+  /** Things the player can try, in order. */
+  steps?: string[];
+  /** Technical detail, shown small so it can be reported. */
+  detail?: string;
+}
+
+function fatal(info: FatalInfo): void {
   const el = document.createElement('div');
   el.setAttribute('role', 'alert');
   el.style.cssText =
     'position:fixed;inset:0;display:grid;place-items:center;padding:32px;background:#03040a;color:#dfe7ff;' +
-    'font:16px/1.6 system-ui,sans-serif;text-align:center;z-index:9999';
+    'font:16px/1.6 system-ui,sans-serif;text-align:center;z-index:9999;overflow:auto';
   const box = document.createElement('div');
-  box.style.maxWidth = '520px';
+  box.style.maxWidth = '560px';
   const h = document.createElement('h1');
-  h.textContent = 'GENESIS could not start';
+  h.textContent = info.title;
   h.style.cssText = 'font-size:20px;letter-spacing:.2em;text-transform:uppercase;margin:0 0 12px';
   const p = document.createElement('p');
-  p.textContent = message;
-  p.style.cssText = 'margin:0;opacity:.8';
+  p.textContent = info.message;
+  p.style.cssText = 'margin:0;opacity:.85';
   box.append(h, p);
+  if (info.steps?.length) {
+    const ol = document.createElement('ol');
+    ol.style.cssText = 'text-align:left;margin:20px auto 0;padding-left:22px;opacity:.8;font-size:15px';
+    for (const s of info.steps) {
+      const li = document.createElement('li');
+      li.textContent = s;
+      li.style.margin = '6px 0';
+      ol.append(li);
+    }
+    box.append(ol);
+  }
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = 'Try again';
+  retry.style.cssText =
+    'margin-top:24px;padding:10px 22px;border-radius:8px;border:1px solid #3a4a7a;background:#111a33;color:#dfe7ff;' +
+    'font:inherit;letter-spacing:.08em;cursor:pointer';
+  retry.addEventListener('click', () => location.reload());
+  box.append(retry);
+  if (info.detail) {
+    const d = document.createElement('p');
+    d.textContent = info.detail;
+    d.style.cssText = 'margin:20px 0 0;font:12px/1.5 ui-monospace,monospace;opacity:.5;word-break:break-word';
+    box.append(d);
+  }
   el.append(box);
   document.body.append(el);
+}
+
+/** Player-facing explanation for a failed start-up. */
+function explain(err: unknown): FatalInfo {
+  if (err instanceof WebGLUnavailableError) {
+    const detail = `WebGL 2 ${err.reason}${err.detail ? ` — ${err.detail}` : ''}`;
+    if (err.reason === 'unsupported') {
+      return {
+        title: 'GENESIS could not start',
+        message: 'This browser does not support WebGL 2, which the game needs for its 3D graphics.',
+        steps: ['Update your browser, or use a recent version of Chrome, Edge or Firefox.'],
+        detail,
+      };
+    }
+    return {
+      title: 'GENESIS could not start',
+      message:
+        err.reason === 'blocked'
+          ? 'Your browser supports WebGL 2 but refused to give the game a 3D context. This usually happens after the graphics driver crashed: the browser then blocks WebGL until it is restarted.'
+          : 'Your browser could not create any 3D (WebGL) context. Hardware acceleration is probably switched off, or WebGL is disabled.',
+      steps: [
+        'Close the browser completely (all windows) and open it again.',
+        'Make sure hardware acceleration is on: in Chrome or Edge, Settings → System → "Use graphics acceleration when available", then restart the browser.',
+        'Update your graphics drivers, or try another browser.',
+        'In Chrome or Edge, open chrome://gpu (edge://gpu) and check that WebGL2 says "Hardware accelerated".',
+      ],
+      detail,
+    };
+  }
+  const msg = (err as Error)?.message ?? String(err);
+  return {
+    title: 'GENESIS could not start',
+    message: 'An unexpected error stopped the game during start-up.',
+    steps: ['Reload the page.', 'If it keeps happening, report the error below.'],
+    detail: msg,
+  };
 }
 
 function boot(): void {
   const canvas = document.getElementById('view') as HTMLCanvasElement | null;
   const uiRoot = document.getElementById('ui');
   if (!canvas || !uiRoot) {
-    fatal('The page is missing its root elements.');
+    fatal({ title: 'GENESIS could not start', message: 'The page is missing its root elements.' });
     return;
   }
   try {
@@ -36,12 +106,7 @@ function boot(): void {
     (window as unknown as { __genesis: GameApp }).__genesis = app;
   } catch (err) {
     console.error(err);
-    const msg = (err as Error)?.message ?? String(err);
-    fatal(
-      /webgl/i.test(msg)
-        ? 'This game needs WebGL 2. Please use a recent desktop browser with hardware acceleration enabled.'
-        : `Unexpected error during start-up: ${msg}`,
-    );
+    fatal(explain(err));
   }
 }
 

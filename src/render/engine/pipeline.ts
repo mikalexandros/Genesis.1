@@ -5,6 +5,7 @@
  *   → bloom (thresholded, from the resolved HDR image) → ACES tone map + sRGB onto the canvas
  */
 import * as THREE from 'three';
+import { createWebGL2Context } from './context';
 import { DEFAULT_BLOOM, HdrBloom, OutputStage } from './post';
 import type { QualitySettings } from './quality';
 
@@ -120,14 +121,13 @@ export class FramePipeline {
   constructor(canvas: HTMLCanvasElement, settings: QualitySettings) {
     this.canvas = canvas;
     this.settings = settings;
-    const r = new THREE.WebGLRenderer({
-      canvas,
+    const attrs = {
       antialias: false, // anti-aliasing happens in the multisampled HDR target
       alpha: false,
       depth: false, // the canvas itself only ever receives the output triangle
       stencil: false,
-      powerPreference: 'high-performance',
-    });
+    };
+    const r = new THREE.WebGLRenderer({ canvas, context: createWebGL2Context(canvas, attrs), ...attrs });
     this.renderer = r;
     r.autoClear = false;
     r.toneMapping = THREE.NoToneMapping; // done once, in the output stage
