@@ -27,6 +27,8 @@ export interface SimApi {
   readonly upgrades: readonly UpgradeDef[];
   readonly techs: readonly TechDef[];
   readonly policies: readonly PolicyDef[];
+  /** Empire mode (the simple game): actions and views on `state.empire`. */
+  readonly empire: import('./empire').EmpireApi;
 
   /* ---- lifecycle ---- */
   /** Create a fresh game. Deterministic for a given (scenarioId, seed). */

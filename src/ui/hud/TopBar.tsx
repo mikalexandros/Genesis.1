@@ -20,7 +20,7 @@ export function signedMoney(n: number): string {
   return (n < 0 ? MINUS : '+') + formatMoney(Math.abs(n));
 }
 
-function Stat(props: { icon: AnyIcon; label: string; value: string; sub?: ComponentChildren; bar?: number; children: ComponentChildren; id: string }) {
+export function Stat(props: { icon: AnyIcon; label: string; value: string; sub?: ComponentChildren; bar?: number; children: ComponentChildren; id: string }) {
   return (
     <div class="gx-stat" tabIndex={0} aria-describedby={`gx-pop-${props.id}`} data-stat={props.id}>
       <span class="gx-stat__icon"><Icon id={props.icon} size={16} /></span>
@@ -35,7 +35,7 @@ function Stat(props: { icon: AnyIcon; label: string; value: string; sub?: Compon
   );
 }
 
-function Row({ k, v, tone }: { k: string; v: string; tone?: 'pos' | 'neg' | 'warn' }) {
+export function Row({ k, v, tone }: { k: string; v: string; tone?: 'pos' | 'neg' | 'warn' }) {
   return <div class="gx-kv"><span>{k}</span><strong class={tone ? `gx-${tone}` : ''}>{v}</strong></div>;
 }
 
