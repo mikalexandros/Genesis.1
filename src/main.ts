@@ -67,18 +67,22 @@ function explain(err: unknown): FatalInfo {
         detail,
       };
     }
+    const message = {
+      blocked:
+        'Your browser has blocked 3D graphics (WebGL) for this page. Browsers do this after the graphics driver crashed or reset, and keep it blocked until the browser is restarted.',
+      'webgl2-only':
+        'Your browser can show basic 3D graphics, but refused WebGL 2 on this computer. Its graphics driver is probably too old or on the browser\'s blocklist for WebGL 2.',
+      disabled:
+        'Your browser could not create any 3D (WebGL) context. Hardware acceleration may be switched off, or the browser blocked WebGL after a graphics crash.',
+    }[err.reason];
+    const restart = 'Close the browser completely (all windows) and open it again.';
+    const accel = 'Make sure hardware acceleration is on: in Chrome or Edge, Settings → System → "Use graphics acceleration when available", then restart the browser.';
+    const drivers = 'Update your graphics drivers, or try another browser.';
+    const gpuPage = 'In Chrome or Edge, open chrome://gpu (edge://gpu) and check that WebGL2 says "Hardware accelerated".';
     return {
       title: 'GENESIS could not start',
-      message:
-        err.reason === 'blocked'
-          ? 'Your browser supports WebGL 2 but refused to give the game a 3D context. This usually happens after the graphics driver crashed: the browser then blocks WebGL until it is restarted.'
-          : 'Your browser could not create any 3D (WebGL) context. Hardware acceleration is probably switched off, or WebGL is disabled.',
-      steps: [
-        'Close the browser completely (all windows) and open it again.',
-        'Make sure hardware acceleration is on: in Chrome or Edge, Settings → System → "Use graphics acceleration when available", then restart the browser.',
-        'Update your graphics drivers, or try another browser.',
-        'In Chrome or Edge, open chrome://gpu (edge://gpu) and check that WebGL2 says "Hardware accelerated".',
-      ],
+      message,
+      steps: err.reason === 'webgl2-only' ? [drivers, gpuPage, restart] : [restart, accel, drivers, gpuPage],
       detail,
     };
   }

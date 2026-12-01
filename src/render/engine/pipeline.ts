@@ -123,11 +123,14 @@ export class FramePipeline {
     this.settings = settings;
     const attrs = {
       antialias: false, // anti-aliasing happens in the multisampled HDR target
-      alpha: false,
       depth: false, // the canvas itself only ever receives the output triangle
       stencil: false,
     };
-    const r = new THREE.WebGLRenderer({ canvas, context: createWebGL2Context(canvas, attrs), ...attrs });
+    // The context keeps the attributes three itself would request (it always asks for an alpha
+    // channel; an RGB-only backbuffer is emulated on some platforms). The canvas stays opaque: the
+    // clear alpha is set to 1 below and the output stage writes alpha 1.
+    const context = createWebGL2Context(canvas, { ...attrs, alpha: true });
+    const r = new THREE.WebGLRenderer({ canvas, context, ...attrs, alpha: false });
     this.renderer = r;
     r.autoClear = false;
     r.toneMapping = THREE.NoToneMapping; // done once, in the output stage
