@@ -1,5 +1,6 @@
 /** The simulation facade — the only door into the simulation (see sim/api.ts). */
 import { advance } from './advance';
+import { advanceEmpire, empireApi, empireClock, empireTimeRate } from './empire';
 import type { SimApi } from './api';
 import { applyCommand } from './commands';
 import { ERAS } from './data/eras';
@@ -42,11 +43,12 @@ export const sim: SimApi = {
   upgrades: UPGRADES,
   techs: TECHS,
   policies: POLICIES,
+  empire: empireApi,
   createGame,
-  advance,
+  advance: (state, dt) => (state.empire ? advanceEmpire(state, dt) : advance(state, dt)),
   applyCommand,
-  timeRate,
-  clock,
+  timeRate: (state, speed) => (state.empire ? empireTimeRate(speed) : timeRate(state, speed)),
+  clock: (state, speed) => (state.empire ? empireClock(state, speed) : clock(state, speed)),
   system: (state, id) => getSystem(state.seed, id),
   body: (state, id) => getBody(state.seed, id),
   bodyVisual,

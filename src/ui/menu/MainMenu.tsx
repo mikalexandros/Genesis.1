@@ -26,11 +26,15 @@ function ScenarioPicker({ onBack }: { onBack: () => void }) {
   const [selectedId, setSelectedId] = useState<string>(() => (scenarios.find((s) => s.id === 'modern' && s.available) ?? scenarios.find((s) => s.available) ?? scenarios[0]).id);
   const [civName, setCivName] = useState('');
   const [seed, setSeed] = useState('');
-  const sel: ScenarioDef = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
+  const [mode, setMode] = useState<'empire' | 'classic'>('empire');
+  const empire = mode === 'empire';
+  const picked: ScenarioDef = scenarios.find((s) => s.id === selectedId) ?? scenarios[0];
+  // Empire mode always starts today, on Earth.
+  const sel: ScenarioDef = empire ? scenarios.find((s) => s.id === 'modern') ?? picked : picked;
 
   const start = (): void => {
     if (!sel.available) return;
-    app.newGame({ scenarioId: sel.id, civName: civName.trim() || undefined, seed: seed.trim() || undefined });
+    app.newGame({ scenarioId: sel.id, civName: civName.trim() || undefined, seed: seed.trim() || undefined, mode });
   };
 
   return (
@@ -43,6 +47,24 @@ function ScenarioPicker({ onBack }: { onBack: () => void }) {
         </div>
       </header>
 
+      <div class="gx-seg gx-picker__mode" role="group" aria-label="Game mode">
+        <button type="button" aria-pressed={empire} data-mode="empire" onClick={() => setMode('empire')}><Icon id="rocket" size={14} />Empire · simple</button>
+        <button type="button" aria-pressed={!empire} data-mode="classic" onClick={() => setMode('classic')}><Icon id="globe" size={14} />Classic simulation</button>
+      </div>
+
+      {empire ? (
+        <div class="gx-picker__empire">
+          <h3>Build a space empire</h3>
+          <p class="gx-picker__tagline">Start on Earth today. Grow, discover, conquer.</p>
+          <ul class="gx-picker__how">
+            <li><Icon id="treasury" size={14} /><span><strong>Money</strong> buys upgrades: houses, factories, labs, mines and military.</span></li>
+            <li><Icon id="flask" size={14} /><span><strong>XP</strong> pays for research: space, military or economy — you choose.</span></li>
+            <li><Icon id="eye" size={14} /><span><strong>Telescopes</strong> find planets one by one. <strong>Rockets</strong> decide which ones you can reach.</span></li>
+            <li><Icon id="mining" size={14} /><span>Every planet has <strong>resources</strong> that unlock better rockets and weapons.</span></li>
+            <li><Icon id="military" size={14} /><span>Build an <strong>army</strong> to conquer planets held by other factions — and to defend your own.</span></li>
+          </ul>
+        </div>
+      ) : (
       <ol class="gx-timeline" aria-label="Starting periods in cosmic order">
         {scenarios.map((s) => (
           <li key={s.id} class={`gx-timeline__item${s.id === sel.id ? ' is-selected' : ''}${s.available ? '' : ' is-locked'}`}>
@@ -54,9 +76,10 @@ function ScenarioPicker({ onBack }: { onBack: () => void }) {
           </li>
         ))}
       </ol>
+      )}
 
       <div class="gx-picker__detail" key={sel.id}>
-        <div class="gx-picker__text">
+        {!empire && <div class="gx-picker__text">
           <div class="gx-picker__meta">
             <span class="gx-label">{sel.startLabel}</span>
             {!sel.available && <span class="gx-tag is-locked"><Icon id="lock" size={11} />Not yet playable</span>}
@@ -65,7 +88,7 @@ function ScenarioPicker({ onBack }: { onBack: () => void }) {
           <p class="gx-picker__tagline">{sel.tagline}</p>
           <p class="gx-muted">{sel.description}</p>
           {!sel.available && sel.unavailableNote && <p class="gx-note"><Icon id="lock" size={15} /><span>{sel.unavailableNote}</span></p>}
-        </div>
+        </div>}
         {sel.available && (
           <form class="gx-picker__form" onSubmit={(e) => { e.preventDefault(); start(); }}>
             <label class="gx-field">
@@ -76,7 +99,7 @@ function ScenarioPicker({ onBack }: { onBack: () => void }) {
               <span class="gx-label">Universe seed · optional</span>
               <input class="gx-input" maxLength={40} placeholder="Default universe" value={seed} onInput={(e) => setSeed((e.currentTarget as HTMLInputElement).value)} />
             </label>
-            <button type="submit" class="gx-btn is-primary gx-picker__start">Begin · {sel.startLabel}</button>
+            <button type="submit" class="gx-btn is-primary gx-picker__start">{empire ? 'Start empire · 2026' : `Begin · ${sel.startLabel}`}</button>
           </form>
         )}
       </div>

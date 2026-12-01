@@ -8,6 +8,8 @@ import { Icon, type AnyIcon } from '../icons';
 import { openLife } from '../life/common';
 import { openMission } from '../space/common';
 import { openDiplomacy, openGalacticEvent, openGalaxySystem } from '../galaxy/common';
+import { openEmpirePlanet } from '../empire/common';
+import { formatEmpireDate } from '@/sim/empire';
 
 /* ------------------------------------------------------------------ rail */
 
@@ -31,6 +33,15 @@ export const RAIL: { id: PanelId; label: string; icon: AnyIcon }[] = [
   { id: 'menu', label: 'Game menu', icon: 'menu' },
 ];
 
+/** Empire mode: the whole game in four sections. */
+export const EMPIRE_RAIL: { id: PanelId; label: string; icon: AnyIcon }[] = [
+  { id: 'emp-upgrades', label: 'Upgrades (money)', icon: 'development' },
+  { id: 'emp-research', label: 'Research (XP)', icon: 'flask' },
+  { id: 'emp-planets', label: 'Planets', icon: 'planet' },
+  { id: 'emp-military', label: 'Military', icon: 'military' },
+  { id: 'menu', label: 'Game menu', icon: 'menu' },
+];
+
 /** Phase 8: sections that belong to Earth's civilization only (its nations, wars and the alien diplomacy of slot 1). */
 const EARTH_ONLY: ReadonlySet<PanelId> = new Set(['world', 'wars', 'diplomacy']);
 
@@ -46,7 +57,7 @@ export function Rail() {
   const multi = app.sessionMode.value === 'multi';
   void app.tick.value;
   const inbox = multi ? app.mpInbox.value.length : 0;
-  const items = railItems(multi, app.isEarthCiv);
+  const items = app.state?.empire ? EMPIRE_RAIL : railItems(multi, app.isEarthCiv);
   return (
     <nav class={`gx-rail gx-glass${items.length > 16 ? ' is-dense' : ''}`} aria-label="Sections">
       {items.map((r) => (
@@ -114,6 +125,7 @@ export function EventFeed() {
             type="button"
             class={`gx-feed__item gx-glass is-${e.severity}`}
             onClick={() => {
+              if (app.state?.empire) { if (e.ref?.bodyId && app.state.empire.planets[e.ref.bodyId]) openEmpirePlanet(e.ref.bodyId); else if (e.kind === 'tech') openPanel.value = 'emp-research'; else if (e.kind === 'upgrade') openPanel.value = 'emp-upgrades'; return; }
               if (e.kind === 'discovery' && e.ref?.bodyId && app.state) { openLife(app, { civId: e.ref.alienCivId ?? null }); return; }
               if (e.kind === 'space' && e.ref?.missionId !== undefined && app.state) { openMission(app, e.ref.missionId); return; }
               if (e.kind === 'space' && e.ref?.settlementId !== undefined && e.ref.bodyId) { app.focusBody(e.ref.bodyId); openPanel.value = 'planet'; return; }
@@ -124,7 +136,7 @@ export function EventFeed() {
             <span class="gx-feed__icon"><Icon id={e.icon} size={15} /></span>
             <span class="gx-feed__text">
               <span class="gx-feed__title">{e.title}</span>
-              <span class="gx-feed__when">{formatCalendar(e.age)}</span>
+              <span class="gx-feed__when">{app.state?.empire ? formatEmpireDate(e.age) : formatCalendar(e.age)}</span>
             </span>
           </button>
         </li>
@@ -192,7 +204,7 @@ export function MajorEvent() {
       <div class="gx-major__card gx-glass" key={e.id}>
         <EventArt icon={e.icon} />
         <div class="gx-major__body">
-          <span class="gx-major__kicker">{KICKER[e.kind] ?? 'Major event'} · {formatCalendar(e.age)}</span>
+          <span class="gx-major__kicker">{KICKER[e.kind] ?? 'Major event'} · {app.state?.empire ? formatEmpireDate(e.age) : formatCalendar(e.age)}</span>
           <h2 id="gx-major-title" class={isEra ? 'gx-gradtext' : ''}>{e.title}</h2>
           <p class="gx-major__text">{e.text}</p>
           {e.consequences && e.consequences.length > 0 && (
@@ -205,13 +217,16 @@ export function MajorEvent() {
           )}
           <div class="gx-major__foot">
             {queue.length > 1 && <span class="gx-dim">{queue.length - 1} more to review</span>}
-            {e.kind === 'discovery' && e.ref?.bodyId && (
+            {app.state?.empire && e.ref?.bodyId && app.state.empire.planets[e.ref.bodyId] && (
+              <button type="button" class="gx-btn gx-major__world" data-body={e.ref.bodyId} onClick={() => { const b = e.ref!.bodyId!; app.dismissMajorEvent(e.id); openEmpirePlanet(b); app.focusBody(b); }}><Icon id="planet" size={14} />View planet</button>
+            )}
+            {!app.state?.empire && e.kind === 'discovery' && e.ref?.bodyId && (
               <>
                 <button type="button" class="gx-btn gx-major__world" data-body={e.ref.bodyId} onClick={() => { const b = e.ref!.bodyId!; app.dismissMajorEvent(e.id); app.focusBody(b); }}><Icon id="focus" size={14} />Show world</button>
                 <button type="button" class="gx-btn gx-major__life" onClick={() => { app.dismissMajorEvent(e.id); openLife(app, { civId: e.ref?.alienCivId ?? null }); }}><Icon id="dna" size={14} />Life & species</button>
               </>
             )}
-            {e.kind === 'space' && (
+            {!app.state?.empire && e.kind === 'space' && (
               <>
                 {e.ref?.bodyId && <button type="button" class="gx-btn gx-major__world" data-body={e.ref.bodyId} onClick={() => { const b = e.ref!.bodyId!; app.dismissMajorEvent(e.id); app.focusBody(b); if (e.ref?.settlementId !== undefined) openPanel.value = 'planet'; }}><Icon id="focus" size={14} />Show world</button>}
                 {e.ref?.missionId !== undefined && <button type="button" class="gx-btn gx-major__mission" onClick={() => { app.dismissMajorEvent(e.id); openMission(app, e.ref!.missionId!); }}><Icon id="rocket" size={14} />Mission</button>}
@@ -287,7 +302,7 @@ export function ViewControls() {
         <div class="gx-seg" role="group" aria-label="View level">
           <button type="button" aria-pressed={!galaxy && !atSystem} onClick={() => toSystem('planet')}><Icon id="planet" size={14} />Planet</button>
           <button type="button" aria-pressed={atSystem} onClick={() => toSystem('system')}><Icon id="system" size={14} />System</button>
-          {playing && <button type="button" class="gx-view__galaxy" aria-pressed={galaxy} title="Galaxy map (G)" onClick={() => app.setViewMode(galaxy ? 'system' : 'galaxy')}><Icon id="galaxy" size={14} />Galaxy</button>}
+          {playing && !s.empire && <button type="button" class="gx-view__galaxy" aria-pressed={galaxy} title="Galaxy map (G)" onClick={() => app.setViewMode(galaxy ? 'system' : 'galaxy')}><Icon id="galaxy" size={14} />Galaxy</button>}
         </div>
       </div>
     </div>

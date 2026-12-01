@@ -1,4 +1,5 @@
 /** Persistence: JSON text with a version, structural validation, migrations, cache recomputation. */
+import { validateEmpire } from './empire/model';
 import { isRngState } from '../core/rng';
 import type { CivState, GameState, LifeStage } from './types';
 import { STATE_VERSION } from './types';
@@ -458,6 +459,7 @@ function validate(state: Json): void {
   if (state.galaxy !== GALAXY_PENDING) validateGalaxy(state.galaxy);
   if (state.multiplayer === undefined) bad('state.multiplayer is missing');
   if (state.multiplayer !== null) validateMultiplayer(state.multiplayer, civs);
+  if (state.empire !== undefined) validateEmpire(state.empire);
 }
 
 /** Structural check of the Phase 8 multiplayer state (sim builder extends it with the proposal / relation details). */

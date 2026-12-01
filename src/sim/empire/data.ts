@@ -1,0 +1,229 @@
+/** Empire mode content: resources, upgrades, research, rockets, telescopes, Sol planets and factions. */
+import type { BodyId } from '../types';
+import type {
+  EmpBuildingDef, EmpBuildingId, EmpResearchDef, EmpResourceDef, EmpResourceId, EmpResources, EmpRocketDef, EmpTelescopeDef,
+} from './types';
+
+/** Game days per real second for speed levels 0 (pause) … 4. A year takes at least ~52 s. */
+export const EMPIRE_DAYS_PER_SECOND: readonly number[] = [0, 1, 2, 4, 7];
+export const DAYS_PER_YEAR = 365.25;
+
+export const RESOURCE_IDS: readonly EmpResourceId[] = ['metals', 'fuel', 'water', 'helium3', 'rare', 'exotics'];
+
+export const EMP_RESOURCES: readonly EmpResourceDef[] = [
+  { id: 'metals', name: 'Metals', use: 'Warships, colonies and early rockets.', icon: 'mining' },
+  { id: 'fuel', name: 'Fuel', use: 'Rocket fuel for colony ships.', icon: 'fire' },
+  { id: 'water', name: 'Water ice', use: 'Life support for distant colonies and fusion drives.', icon: 'water' },
+  { id: 'helium3', name: 'Helium-3', use: 'Nuclear and antimatter rockets, fusion power.', icon: 'atom' },
+  { id: 'rare', name: 'Rare elements', use: 'Advanced rockets, lasers and electronics.', icon: 'gear' },
+  { id: 'exotics', name: 'Exotic matter', use: 'Warp drive and plasma weapons. Only found around other stars.', icon: 'star' },
+];
+
+export function emptyResources(): EmpResources {
+  return { metals: 0, fuel: 0, water: 0, helium3: 0, rare: 0, exotics: 0 };
+}
+
+export function resourceName(id: EmpResourceId): string {
+  return EMP_RESOURCES.find((r) => r.id === id)?.name ?? id;
+}
+
+/* ------------------------------------------------------------------ start */
+
+export const START = {
+  money: 1500,
+  xp: 40,
+  population: 8100,
+  soldiers: 5000,
+  resources: { metals: 60, fuel: 40, water: 0, helium3: 0, rare: 0, exotics: 0 } as EmpResources,
+};
+
+/* ------------------------------------------------------------------ economy constants (per day) */
+
+export const ECON = {
+  /** Money per million people per day. */
+  taxPerMillion: 0.01,
+  factoryIncome: 20,
+  colonyIncome: 12,
+  /** Population capacity (millions) of the home world before houses. */
+  baseCapacity: 8200,
+  houseCapacity: 400,
+  colonyCapacity: 0,
+  /** Share of the gap to capacity the population grows per day. */
+  growthPerDay: 0.004,
+  baseXp: 3,
+  labXp: 2,
+  mineBonus: 0.15,
+  soldiersPerBarracks: 250,
+  /** Soldiers each barracks level can house (training stops at the cap). */
+  soldierCapPerBarracks: 20000,
+  /** Warships each shipyard level can maintain. */
+  warshipCapPerShipyard: 8,
+  warshipsPerShipyard: 0.1,
+  warshipMetals: 30,
+  soldierUpkeepPer1000: 0.5,
+  warshipUpkeep: 2,
+  /** Power of 1,000 soldiers and of one warship. */
+  soldierPower: 1,
+  warshipPower: 20,
+  defensePerLevel: 40,
+  /** Days of telescope work per discovery. */
+  scanDays: 6,
+  /** XP for each discovery / colony / repelled raid. */
+  discoveryXp: 8,
+  colonyXp: 25,
+  raidXp: 20,
+  /** Enemy garrisons grow by this share per day. */
+  enemyGrowth: 0.00015,
+  /** Days between raids of one faction (random within the range). */
+  raidEveryMin: 140,
+  raidEveryMax: 260,
+  /** Days before a newly discovered faction raids for the first time. */
+  firstRaidMin: 120,
+};
+
+/* ------------------------------------------------------------------ upgrades (money) */
+
+export const EMP_BUILDINGS: readonly EmpBuildingDef[] = [
+  { id: 'houses', name: 'Houses', category: 'economy', icon: 'housing', effect: 'Room for 400 million more people. More people pay more taxes.', baseCost: 300, costGrowth: 1.35, maxLevel: 25 },
+  { id: 'factory', name: 'Factories', category: 'economy', icon: 'industry', effect: '+$20 income per day.', baseCost: 400, costGrowth: 1.32, maxLevel: 25 },
+  { id: 'lab', name: 'Research labs', category: 'economy', icon: 'science', effect: '+2 XP per day for research.', baseCost: 500, costGrowth: 1.4, maxLevel: 20 },
+  { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every planet you own.', baseCost: 600, costGrowth: 1.45, maxLevel: 12 },
+  { id: 'barracks', name: 'Barracks', category: 'military', icon: 'military', effect: 'Trains 250 soldiers per day, up to 20,000 more soldiers.', baseCost: 400, costGrowth: 1.3, maxLevel: 25 },
+  { id: 'shipyard', name: 'Shipyard', category: 'military', icon: 'rocket', effect: 'Builds one warship every 10 days (30 metals each), up to 8 more warships.', baseCost: 1500, costGrowth: 1.4, maxLevel: 15, requires: 'm-warships' },
+  { id: 'defense', name: 'Planetary defence', category: 'military', icon: 'shield', effect: '+40 defence against raids on Earth and your colonies.', baseCost: 700, costGrowth: 1.35, maxLevel: 20 },
+];
+
+export const BUILDING_IDS: readonly EmpBuildingId[] = EMP_BUILDINGS.map((b) => b.id);
+
+/* ------------------------------------------------------------------ rockets and telescopes */
+
+export const EMP_ROCKETS: readonly EmpRocketDef[] = [
+  { tier: 1, name: 'Mk I chemical rocket', reach: 'the Moon', speed: 1 },
+  { tier: 2, name: 'Mk II heavy rocket', reach: 'Mars and Venus', speed: 1.2 },
+  { tier: 3, name: 'Mk III nuclear rocket', reach: 'Mercury and Jupiter with its moons', speed: 1.5 },
+  { tier: 4, name: 'Mk IV fusion ship', reach: 'Saturn, Titan, Uranus and Neptune', speed: 2 },
+  { tier: 5, name: 'Mk V antimatter starship', reach: 'the nearest stars (up to 6 light years)', speed: 2.5 },
+  { tier: 6, name: 'Mk VI warp ship', reach: 'stars up to 12 light years', speed: 3.5 },
+];
+
+export const EMP_TELESCOPES: readonly EmpTelescopeDef[] = [
+  { level: 0, name: 'Ground telescopes', sees: 'the Moon, Mars and Venus' },
+  { level: 1, name: 'Improved telescopes', sees: 'Mercury and Jupiter' },
+  { level: 2, name: 'Radio telescope array', sees: "Jupiter's moons, Saturn and Titan" },
+  { level: 3, name: 'Space telescope', sees: 'Uranus and Neptune' },
+  { level: 4, name: 'Interstellar observatory', sees: 'planets of the nearest stars (up to 6 light years)' },
+  { level: 5, name: 'Gravitational-lens telescope', sees: 'planets of stars up to 12 light years' },
+];
+
+/* ------------------------------------------------------------------ research (XP) */
+
+const RAW_RESEARCH: readonly EmpResearchDef[] = [
+  // Space: telescopes find planets, rockets reach them.
+  { id: 's-tel1', branch: 'space', name: 'Improved telescopes', icon: 'eye', xp: 60, days: 15, requires: [], effects: { telescope: 1 }, description: 'Look further: find Mercury and Jupiter.' },
+  { id: 's-rkt2', branch: 'space', name: 'Mk II heavy rocket', icon: 'rocket', xp: 100, days: 25, requires: [], resources: { metals: 80, fuel: 40 }, effects: { rocket: 2 }, description: 'A bigger rocket that can carry colonists to Mars and Venus.' },
+  { id: 's-tel2', branch: 'space', name: 'Radio telescope array', icon: 'satellite', xp: 200, days: 30, requires: ['s-tel1'], effects: { telescope: 2 }, description: "Find Jupiter's moons, Saturn and Titan." },
+  { id: 's-rkt3', branch: 'space', name: 'Mk III nuclear rocket', icon: 'rocket', xp: 320, days: 40, requires: ['s-rkt2'], resources: { helium3: 60, metals: 120 }, effects: { rocket: 3 }, description: 'Nuclear engines reach Mercury, Jupiter and its moons. Needs Helium-3 from the Moon.' },
+  { id: 's-tel3', branch: 'space', name: 'Space telescope', icon: 'eye', xp: 450, days: 45, requires: ['s-tel2'], effects: { telescope: 3 }, description: 'A telescope in orbit finds Uranus and Neptune.' },
+  { id: 's-rkt4', branch: 'space', name: 'Mk IV fusion ship', icon: 'rocket', xp: 800, days: 60, requires: ['s-rkt3'], resources: { rare: 120, water: 150 }, effects: { rocket: 4 }, description: 'Fusion drives reach the outer planets: Saturn, Titan, Uranus and Neptune.' },
+  { id: 's-tel4', branch: 'space', name: 'Interstellar observatory', icon: 'star', xp: 1200, days: 70, requires: ['s-tel3'], effects: { telescope: 4 }, description: 'See planets around the nearest stars.' },
+  { id: 's-rkt5', branch: 'space', name: 'Mk V antimatter starship', icon: 'rocket', xp: 2000, days: 90, requires: ['s-rkt4'], resources: { helium3: 300, rare: 250 }, effects: { rocket: 5 }, description: 'The first starship: reach the nearest stars (up to 6 light years).' },
+  { id: 's-tel5', branch: 'space', name: 'Gravitational-lens telescope', icon: 'galaxy', xp: 2600, days: 90, requires: ['s-tel4'], effects: { telescope: 5 }, description: 'Use the Sun as a lens: see planets of stars up to 12 light years.' },
+  { id: 's-rkt6', branch: 'space', name: 'Mk VI warp ship', icon: 'rocket', xp: 4500, days: 120, requires: ['s-rkt5'], resources: { exotics: 120 }, effects: { rocket: 6 }, description: 'Fold space: reach stars up to 12 light years. Needs exotic matter from another star.' },
+
+  // Military: stronger soldiers, warships, defence.
+  { id: 'm-training', branch: 'military', name: 'Modern training', icon: 'military', xp: 60, days: 15, requires: [], effects: { soldierMult: 0.25 }, description: 'Soldiers fight 25 % better.' },
+  { id: 'm-warships', branch: 'military', name: 'Space warships', icon: 'rocket', xp: 250, days: 35, requires: ['s-rkt2'], resources: { metals: 100 }, effects: { shipyard: 1 }, description: 'Unlocks the Shipyard: warships are much stronger than soldiers.' },
+  { id: 'm-armor', branch: 'military', name: 'Powered armour', icon: 'shield', xp: 400, days: 40, requires: ['m-training'], resources: { metals: 150 }, effects: { soldierMult: 0.5 }, description: 'Soldiers fight 50 % better.' },
+  { id: 'm-lasers', branch: 'military', name: 'Laser cannons', icon: 'energy', xp: 700, days: 50, requires: ['m-warships'], resources: { rare: 80 }, effects: { shipMult: 0.5 }, description: 'Warships fight 50 % better.' },
+  { id: 'm-shields', branch: 'military', name: 'Planetary shields', icon: 'defense', xp: 900, days: 55, requires: ['m-armor'], resources: { rare: 60, helium3: 60 }, effects: { defenseMult: 1 }, description: 'Planetary defence is twice as strong.' },
+  { id: 'm-drop', branch: 'military', name: 'Orbital drop troops', icon: 'satellite', xp: 1600, days: 70, requires: ['m-lasers', 'm-armor'], effects: { attackMult: 0.3 }, description: 'All attacks are 30 % stronger.' },
+  { id: 'm-plasma', branch: 'military', name: 'Plasma weapons', icon: 'fire', xp: 3500, days: 100, requires: ['m-drop'], resources: { exotics: 60 }, effects: { soldierMult: 0.75, shipMult: 0.75 }, description: 'Soldiers and warships fight 75 % better.' },
+
+  // Economy: more money, more XP, more resources.
+  { id: 'e-automation', branch: 'economy', name: 'Automation', icon: 'automation', xp: 60, days: 15, requires: [], effects: { factoryMult: 0.5 }, description: 'Factories make 50 % more money.' },
+  { id: 'e-urban', branch: 'economy', name: 'Urban planning', icon: 'housing', xp: 120, days: 20, requires: [], effects: { housingMult: 0.5 }, description: 'Every house holds 50 % more people.' },
+  { id: 'e-mining', branch: 'economy', name: 'Deep mining', icon: 'mining', xp: 250, days: 30, requires: ['e-automation'], resources: { metals: 60 }, effects: { mineMult: 0.5 }, description: 'All planets give 50 % more resources.' },
+  { id: 'e-science', branch: 'economy', name: 'Science academies', icon: 'education', xp: 350, days: 35, requires: ['e-urban'], effects: { xpMult: 0.5 }, description: '50 % more XP for research.' },
+  { id: 'e-trade', branch: 'economy', name: 'Interplanetary trade', icon: 'trade', xp: 700, days: 45, requires: ['e-mining'], resources: { fuel: 100 }, effects: { colonyIncomeMult: 1 }, description: 'Colonies earn twice as much money.' },
+  { id: 'e-fusion', branch: 'economy', name: 'Fusion power', icon: 'energy', xp: 1300, days: 60, requires: ['e-trade'], resources: { helium3: 120 }, effects: { incomeMult: 0.5 }, description: 'All income +50 %.' },
+  { id: 'e-ai', branch: 'economy', name: 'AI economy', icon: 'ai', xp: 3000, days: 90, requires: ['e-science', 'e-fusion'], resources: { rare: 150 }, effects: { factoryMult: 1, xpMult: 0.5 }, description: 'Factories make twice as much and research goes 50 % faster.' },
+];
+
+/**
+ * Pacing: later research costs disproportionately more XP and time, so the game slows down as it grows
+ * (first projects take weeks, the last ones years). Resource costs are scaled the same way.
+ */
+export const EMP_RESEARCH: readonly EmpResearchDef[] = RAW_RESEARCH.map((r) => ({
+  ...r,
+  xp: Math.round((r.xp * (1 + Math.min(2, r.xp / 300))) / 10) * 10,
+  days: Math.round(r.days * (1.2 + Math.min(1.3, r.days / 60))),
+  resources: r.resources ? Object.fromEntries(Object.entries(r.resources).map(([k, v]) => [k, Math.round((v as number) * Math.min(6, 1.5 + r.xp / 400) / 10) * 10])) : undefined,
+}));
+
+export function findResearch(id: string): EmpResearchDef | undefined {
+  return EMP_RESEARCH.find((r) => r.id === id);
+}
+
+/** The research that unlocks a rocket tier / telescope level. */
+export function researchForRocket(tier: number): EmpResearchDef | undefined {
+  return EMP_RESEARCH.find((r) => r.effects.rocket === tier);
+}
+export function researchForTelescope(level: number): EmpResearchDef | undefined {
+  return EMP_RESEARCH.find((r) => r.effects.telescope === level);
+}
+
+/* ------------------------------------------------------------------ Sol */
+
+export interface SolPlanetSpec {
+  scan: number;
+  rocket: number;
+  /** Base travel time with the needed rocket, days. */
+  days: number;
+  yields: Partial<EmpResources>;
+  faction?: string;
+  defense?: number;
+  note: string;
+}
+
+export const SOL_SPECS: Readonly<Record<BodyId, SolPlanetSpec>> = {
+  'sol:earth': { scan: 0, rocket: 0, days: 0, yields: { metals: 3, fuel: 2 }, note: 'Our home world.' },
+  'sol:earth:moon': { scan: 0, rocket: 1, days: 6, yields: { helium3: 1.5, metals: 1 }, note: 'Close and easy. Its dust holds Helium-3, the key to nuclear rockets.' },
+  'sol:mars': { scan: 0, rocket: 2, days: 40, yields: { metals: 2, water: 1.5 }, note: 'Iron-rich red desert with frozen water under the surface.' },
+  'sol:venus': { scan: 0, rocket: 2, days: 35, yields: { fuel: 1.5, rare: 0.6 }, note: 'Crushing, poisonous air, but its clouds hold chemicals for fuel.' },
+  'sol:mercury': { scan: 1, rocket: 3, days: 60, yields: { metals: 3, rare: 1.2 }, note: 'A scorched metal world, rich in rare elements.' },
+  'sol:jupiter': { scan: 1, rocket: 3, days: 90, yields: { helium3: 3, fuel: 1 }, note: 'A gas giant. An orbital station can scoop up Helium-3.' },
+  'sol:jupiter:io': { scan: 2, rocket: 3, days: 95, yields: { rare: 1.5, fuel: 0.6 }, note: 'Volcanoes everywhere. Sulfur and rare elements.' },
+  'sol:jupiter:europa': { scan: 2, rocket: 3, days: 95, yields: { water: 3 }, note: 'An ocean of water under a shell of ice.' },
+  'sol:jupiter:ganymede': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 1.5 }, faction: 'outlaws', defense: 30, note: 'The largest moon. An outlaw mining colony has dug in here.' },
+  'sol:jupiter:callisto': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 0.8 }, note: 'An old, cratered ice moon. Quiet and safe.' },
+  'sol:saturn': { scan: 2, rocket: 4, days: 120, yields: { helium3: 4, fuel: 1 }, note: 'The ringed giant. Huge Helium-3 reserves.' },
+  'sol:saturn:titan': { scan: 2, rocket: 4, days: 125, yields: { fuel: 4, water: 1.5 }, faction: 'syndicate', defense: 120, note: 'Lakes of methane: endless fuel. The Titan Syndicate controls it.' },
+  'sol:uranus': { scan: 3, rocket: 4, days: 160, yields: { helium3: 3, water: 2 }, note: 'A cold ice giant tipped on its side.' },
+  'sol:neptune': { scan: 3, rocket: 4, days: 190, yields: { helium3: 3.5, rare: 0.8 }, note: 'The windiest world, at the edge of the solar system.' },
+};
+
+/* ------------------------------------------------------------------ factions */
+
+export interface FactionSpec {
+  id: string;
+  name: string;
+  /** Raid strength as a share of its starting garrison. */
+  raidShare: number;
+}
+
+export const SOL_FACTIONS: readonly (FactionSpec & { systemId: string })[] = [
+  { id: 'outlaws', name: 'Outlaw Miners', raidShare: 0.5, systemId: 'sol' },
+  { id: 'syndicate', name: 'Titan Syndicate', raidShare: 0.45, systemId: 'sol' },
+];
+
+/** Names of alien factions, handed out to star systems deterministically. */
+export const ALIEN_FACTION_NAMES: readonly string[] = [
+  'Vorr Hegemony', "Kel'tari Swarm", 'Ossian Collective', 'Drex Dominion', 'Ulun Remnant', 'Sapphire Choir',
+  'Thrax Brood', 'Ixil Concord', 'Morrow Clans', 'Zentha Empire', 'Quill Syndics', 'Nebari Watch',
+];
+
+/** Nearby stars used in Empire mode (ids from the catalogue) with their scan/rocket tier. */
+export const EMP_STAR_LIMIT_LY = 12;
+export function starTier(distanceLy: number): { scan: number; rocket: number } {
+  return distanceLy <= 6 ? { scan: 4, rocket: 5 } : { scan: 5, rocket: 6 };
+}

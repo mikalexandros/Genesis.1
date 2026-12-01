@@ -1,4 +1,5 @@
 /** New-game construction from a scenario. */
+import { createEmpire } from './empire/model';
 import { seedRng } from '../core/rng';
 import type { BodyState, CivState, GameState, NewGameOptions, UpgradeProgress } from './types';
 import { STATE_VERSION } from './types';
@@ -145,5 +146,6 @@ export function createGame(opts: NewGameOptions): GameState {
     if (tech) applyReveals(state, tech);
   }
   recordHistory(state, civ, true);
+  if (opts.mode === 'empire') state.empire = createEmpire(state);
   return state;
 }

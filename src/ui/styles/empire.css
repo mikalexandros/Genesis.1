@@ -1,0 +1,122 @@
+/* Empire mode (the simple game): HUD, goal card, panels. */
+
+/* ---------- layout: a resource strip under the top bar pushes the rail and panels down a little */
+.gx-game.is-empire .gx-rail,
+.gx-game.is-empire .gx-panel { top: 112px; }
+
+.gx-top.is-empire { flex-wrap: wrap; }
+.gx-top.is-empire .gx-top__stats { flex: 0 1 auto; }
+.gx-emp-resbar {
+  position: absolute; top: 66px; right: 0; display: flex; gap: 0; height: 34px; margin: 0; padding: 0 4px; list-style: none;
+  border-radius: 10px; pointer-events: auto; max-width: 100%; overflow-x: auto;
+}
+.gx-emp-resbar li { display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12.5px; white-space: nowrap; border-left: 1px solid var(--line); outline-offset: -3px; }
+.gx-emp-resbar li:first-child { border-left: 0; }
+.gx-emp-resbar strong { font-variant-numeric: tabular-nums; }
+.gx-emp-resbar small { font-size: 11px; }
+.gx-emp-resbar__name { color: var(--text-2); }
+
+/* ---------- next-step card */
+.gx-emp-goal {
+  position: absolute; top: 112px; right: 12px; width: 300px; display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid rgba(139, 123, 255, 0.45); border-radius: 12px; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  z-index: 3; animation: gx-fade 0.3s var(--ease) both;
+}
+.gx-emp-goal:hover { background: var(--glass-hover); }
+.gx-emp-goal__icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--grad); color: #0b0f24; flex: none; }
+.gx-emp-goal__body { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.gx-emp-goal__body strong { font-size: 13.5px; }
+.gx-emp-goal__body small { color: var(--text-2); font-size: 12px; line-height: 1.35; }
+
+/* ---------- shared bits */
+.gx-emp-intro { margin: 2px 0 12px; color: var(--text-2); font-size: 13px; }
+.gx-emp-now { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--positive); font-size: 12.5px; }
+.gx-up.is-locked { opacity: 0.75; }
+.gx-emp-ups { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.gx-emp-res { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.gx-emp-res li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; background: var(--glass-soft); }
+.gx-emp-res li small { color: var(--text-3); }
+.gx-emp-res li.is-short { border-color: rgba(255, 107, 107, 0.55); color: var(--danger); }
+
+.gx-emp-act { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.gx-emp-why { flex: 1; min-width: 140px; color: var(--warning); font-size: 12px; }
+.gx-emp-active { display: grid; gap: 8px; margin-bottom: 14px; padding: 12px; border: 1px solid rgba(139, 123, 255, 0.5); border-radius: 12px; background: rgba(139, 123, 255, 0.07); }
+.gx-emp-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.gx-emp-foot { margin-top: 12px; }
+
+/* ---------- research */
+.gx-emp-techs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.gx-tech.is-done { opacity: 0.7; }
+.gx-tech.is-done .gx-tech__title span { color: var(--positive); }
+
+.gx-emp-reach { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.gx-emp-reach__card { display: grid; gap: 3px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(140, 165, 255, 0.04); }
+.gx-emp-reach__card .gx-label { display: inline-flex; align-items: center; gap: 5px; }
+.gx-emp-reach__card strong { font-size: 13.5px; }
+.gx-emp-reach__card small { color: var(--text-2); font-size: 12px; line-height: 1.35; }
+.gx-emp-reach__card .gx-emp-next { margin-top: 4px; color: var(--accent); }
+
+/* ---------- planets */
+.gx-emp-planets { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gx-emp-planet {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(140, 165, 255, 0.04); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.gx-emp-planet:hover { background: var(--glass-hover); border-color: var(--line-strong); }
+.gx-emp-planet__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--text-3); }
+.gx-emp-planet__main { display: grid; min-width: 0; flex: 1; }
+.gx-emp-planet__main small { color: var(--text-2); font-size: 12px; }
+.gx-emp-planet__side { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+
+.gx-emp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); white-space: nowrap; }
+.is-home.gx-emp-chip, .gx-emp-planet__dot.is-home { color: var(--positive); border-color: rgba(95, 227, 161, 0.5); }
+.is-owned.gx-emp-chip { color: var(--positive); border-color: rgba(95, 227, 161, 0.5); }
+.is-free.gx-emp-chip { color: var(--accent); border-color: rgba(127, 182, 255, 0.5); }
+.is-enemy.gx-emp-chip { color: var(--danger); border-color: rgba(255, 107, 107, 0.5); }
+.is-enroute.gx-emp-chip { color: var(--warning); border-color: rgba(255, 193, 94, 0.5); }
+.is-far.gx-emp-chip { color: var(--text-3); }
+.gx-emp-planet__dot.is-home, .gx-emp-planet__dot.is-owned { background: var(--positive); }
+.gx-emp-planet__dot.is-free { background: var(--accent); }
+.gx-emp-planet__dot.is-enemy { background: var(--danger); }
+.gx-emp-planet__dot.is-enroute { background: var(--warning); }
+
+.gx-emp-detail__top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.gx-emp-detail__top .gx-btn { margin-left: auto; }
+.gx-emp-far { display: grid; gap: 8px; justify-items: start; }
+.gx-emp-cost { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.gx-emp-cost .gx-emp-res { margin: 0; }
+
+.gx-emp-vs { display: flex; align-items: center; justify-content: space-around; gap: 10px; margin: 4px 0 10px; }
+.gx-emp-vs__x { color: var(--text-3); font-size: 13px; }
+
+/* ---------- military */
+.gx-emp-figs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+.gx-emp-fig { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(140, 165, 255, 0.04); }
+.gx-emp-vs .gx-emp-fig { text-align: center; min-width: 120px; }
+.gx-emp-fig strong { font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; }
+.gx-emp-fig small { color: var(--text-2); font-size: 12px; }
+.gx-emp-missions { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.gx-emp-missions .gx-kv span { display: inline-flex; align-items: center; gap: 5px; }
+.gx-emp-factions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gx-emp-factions li { display: grid; gap: 2px; font-size: 13px; }
+
+/* ---------- main menu */
+.gx-emp-line { display: flex; align-items: baseline; gap: 6px; margin: 0; }
+.gx-emp-line > svg { flex: none; position: relative; top: 2px; }
+.gx-picker__mode { display: inline-flex; width: max-content; max-width: 100%; margin-bottom: 16px; }
+.gx-picker__empire .gx-picker__tagline { margin: 0 0 4px; }
+.gx-picker__mode button { display: inline-flex; align-items: center; gap: 6px; }
+.gx-picker__empire h3 { margin: 0 0 4px; }
+.gx-picker__how { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.gx-picker__how li { display: flex; gap: 10px; align-items: flex-start; color: var(--text-2); font-size: 13.5px; }
+.gx-picker__how li > :first-child { flex: none; margin-top: 2px; color: var(--accent); }
+.gx-picker__how strong { color: var(--text); }
+
+/* ---------- small screens */
+@media (max-width: 900px) {
+  .gx-emp-goal { top: auto; bottom: 84px; right: 8px; width: min(300px, calc(100% - 16px)); }
+  .gx-emp-resbar { position: static; width: 100%; }
+  .gx-game.is-empire .gx-panel { top: 150px; }
+  .gx-emp-reach { grid-template-columns: 1fr; }
+}
