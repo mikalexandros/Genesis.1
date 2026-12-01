@@ -12,3 +12,4 @@ export function createRenderer(opts: RendererOptions): RenderHost {
 }
 
 export { WebGLUnavailableError, type WebGLFailureReason } from './engine/context';
+export { noteGpuReset } from './engine/quality';

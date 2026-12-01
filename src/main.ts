@@ -1,5 +1,5 @@
 import { GameApp } from '@/app/GameApp';
-import { WebGLUnavailableError, createRenderer } from '@/render';
+import { WebGLUnavailableError, createRenderer, noteGpuReset } from '@/render';
 import { mountUI } from '@/ui';
 
 interface FatalInfo {
@@ -58,6 +58,8 @@ function fatal(info: FatalInfo): void {
 /** Player-facing explanation for a failed start-up. */
 function explain(err: unknown): FatalInfo {
   if (err instanceof WebGLUnavailableError) {
+    // A block follows a GPU reset: once 3D works again, start at the lightest level.
+    if (err.reason === 'blocked') noteGpuReset();
     const detail = `WebGL 2 ${err.reason}${err.detail ? ` — ${err.detail}` : ''}`;
     if (err.reason === 'unsupported') {
       return {
@@ -75,14 +77,15 @@ function explain(err: unknown): FatalInfo {
       disabled:
         'Your browser could not create any 3D (WebGL) context. Hardware acceleration may be switched off, or the browser blocked WebGL after a graphics crash.',
     }[err.reason];
-    const restart = 'Close the browser completely (all windows) and open it again.';
+    const restart = 'Close the browser completely (all windows) and open it again. GENESIS then starts at low graphics quality, to keep the load on the graphics card small.';
+    const hybrid = 'On a laptop with two graphics chips: Windows Settings → System → Display → Graphics, pick the browser and choose "High performance", then restart the browser.';
     const accel = 'Make sure hardware acceleration is on: in Chrome or Edge, Settings → System → "Use graphics acceleration when available", then restart the browser.';
     const drivers = 'Update your graphics drivers, or try another browser.';
     const gpuPage = 'In Chrome or Edge, open chrome://gpu (edge://gpu) and check that WebGL2 says "Hardware accelerated".';
     return {
       title: 'GENESIS could not start',
       message,
-      steps: err.reason === 'webgl2-only' ? [drivers, gpuPage, restart] : [restart, accel, drivers, gpuPage],
+      steps: err.reason === 'webgl2-only' ? [drivers, gpuPage, restart] : err.reason === 'blocked' ? [restart, hybrid, drivers, gpuPage] : [restart, accel, hybrid, drivers, gpuPage],
       detail,
     };
   }
