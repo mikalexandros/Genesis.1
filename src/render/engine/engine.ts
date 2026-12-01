@@ -36,6 +36,7 @@ import {
 import { Controls } from './controls';
 import { pickBody, resetLabels, updateLabels } from './labels';
 import { GalaxyMode } from './galaxyMode';
+import { capLevel, crashCap, recordContextLoss } from './gpuGuard';
 import { type FrameCounters, FramePipeline, ScaledPass } from './pipeline';
 import { type DeviceProbe, type QualitySettings, lowerQuality, postFxOf, resolvePreference, resolveQuality } from './quality';
 import { type EngineFactories, type SceneDescription, SceneManager } from './scene';
@@ -201,7 +202,7 @@ export class Engine implements EngineHost {
     if (opts.quality === 'auto') {
       // 'auto' needs the GPU: probe the context the pipeline just made, then settle on a level.
       this.probe = probeDevice(this.pipeline.renderer, opts.canvas);
-      resolved = resolvePreference('auto', this.probe);
+      resolved = autoWithCap(this.probe);
       this.pipeline.setQuality(resolveQuality(resolved.level, opts.qualityOverrides));
     }
     this.quality = resolved.level;
@@ -247,11 +248,20 @@ export class Engine implements EngineHost {
     const o = { signal: this.abort.signal };
     opts.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      if (this.contextLost) return;
       this.contextLost = true;
+      // Usually the GPU ran out of memory or a frame took too long: don't go back to the same level.
+      lostCap = recordContextLoss(this.quality);
     }, o);
+    let lostCap: QualityLevel | null = null;
     opts.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
       this.viewsStale = true;
+      if (lostCap && this.preference === 'auto' && capLevel(this.quality, lostCap) !== this.quality) {
+        this.qualityReason = `Lowered to ${lostCap} after the graphics driver reset at ${this.quality}.`;
+        this.applyLevel(lostCap);
+      }
+      lostCap = null;
     }, o);
 
     this.debug = this.createDebug();
@@ -263,7 +273,7 @@ export class Engine implements EngineHost {
     if (this.disposed) return;
     this.preference = pref;
     if (pref === 'auto' && !this.probe) this.probe = probeDevice(this.pipeline.renderer, this.canvas);
-    const resolved = resolvePreference(pref, this.probe);
+    const resolved = pref === 'auto' ? autoWithCap(this.probe) : resolvePreference(pref, this.probe);
     this.qualityReason = resolved.reason;
     this.slowSeconds = 0;
     this.applyLevel(resolved.level);
@@ -740,6 +750,14 @@ export class Engine implements EngineHost {
       },
     };
   }
+}
+
+/** 'auto' resolved for the device, but never above the level an earlier context loss allows (gpuGuard). */
+function autoWithCap(probe: DeviceProbe | null): { level: QualityLevel; reason: string | null } {
+  const r = resolvePreference('auto', probe);
+  const cap = crashCap();
+  const level = capLevel(r.level, cap);
+  return level === r.level ? r : { level, reason: `Limited to ${level}: the graphics driver reset at a higher level before.` };
 }
 
 /** What 'auto' quality needs to know about the device (engine/quality.ts resolveAutoQuality). */

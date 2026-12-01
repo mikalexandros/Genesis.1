@@ -95,6 +95,35 @@ function explain(err: unknown): FatalInfo {
   };
 }
 
+/**
+ * The engine waits for a lost WebGL context to come back. When the browser does not give it back (it blocks 3D for
+ * the page after a GPU crash), the canvas would stay frozen on its last frame: explain that instead.
+ */
+function watchContextLoss(canvas: HTMLCanvasElement): void {
+  let timer = 0;
+  let shown = false;
+  canvas.addEventListener('webglcontextlost', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (shown) return;
+      shown = true;
+      fatal({
+        title: 'The 3D view stopped',
+        message:
+          'The graphics driver reset while GENESIS was drawing, and the browser did not hand the 3D view back. ' +
+          'The game will start at a lower graphics quality next time.',
+        steps: [
+          'Click "Try again" to reload. Your autosave is kept.',
+          'If the browser keeps blocking 3D, close it completely (all windows) and open it again.',
+          'Update your graphics drivers if this keeps happening.',
+        ],
+        detail: 'WebGL context lost and not restored',
+      });
+    }, 4000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => clearTimeout(timer));
+}
+
 function boot(): void {
   const canvas = document.getElementById('view') as HTMLCanvasElement | null;
   const uiRoot = document.getElementById('ui');
@@ -108,6 +137,7 @@ function boot(): void {
     app.start();
     // Handle for automated tests and debugging.
     (window as unknown as { __genesis: GameApp }).__genesis = app;
+    watchContextLoss(canvas);
   } catch (err) {
     console.error(err);
     fatal(explain(err));
