@@ -75,6 +75,23 @@ float gPhaseM(float c, float g) {
 }
 
 /**
+ * Multiple-scattering stand-in (after Hillaire 2020: higher orders are close to isotropic and scale
+ * with the column optical depth). Dust and haze (Mars, Venus, smog) get a large isotropic share, so
+ * their limbs glow at every phase instead of only when back-lit; a clear Rayleigh sky gets a mild,
+ * blue-weighted boost (the deep blue of Earth's limb is mostly second-order light).
+ */
+float gMsMie() {
+  float t = dot(uAtmBetaMExt, vec3(0.3333)) * uAtmShape.y;
+  return 0.05 + 1.4 * t * t / (t * t + 0.03);
+}
+vec3 gMsRayleigh() {
+  vec3 t = uAtmBetaR * uAtmShape.x;
+  return 1.0 + 1.2 * t / (t + 0.35);
+}
+/** Mie phase (times pi) with the isotropic multiple-scattering floor. */
+float gPhaseMs(float c, float g) { return gPhaseM(c, g) + 0.25 * gMsMie(); }
+
+/**
  * Closed-form single scattering for a ground-terminated view path (plane-parallel slab solution
  * with Chapman path lengths). Used for the low-detail rim glow and for sky light estimates.
  * muV / muS: cosines of the view and sun zenith angles at the ground point; cosT: scattering angle cosine.
@@ -86,7 +103,7 @@ vec3 gAtmSlabInscatter(float muV, float muS, float cosT) {
   float psM = gAtmPath(1.0, muS, uAtmShape.y);
   vec3 tv = (uAtmBetaR + uAtmBetaA) * pvR + uAtmBetaMExt * pvM;
   vec3 ts = (uAtmBetaR + uAtmBetaA) * min(psR, 1e4) + uAtmBetaMExt * min(psM, 1e4);
-  vec3 src = uAtmBetaR * pvR * gPhaseR(cosT) + uAtmBetaM * pvM * gPhaseM(cosT, uAtmShape.w);
+  vec3 src = uAtmBetaR * pvR * gPhaseR(cosT) * gMsRayleigh() + uAtmBetaM * pvM * gPhaseMs(cosT, uAtmShape.w);
   vec3 tot = tv + ts;
   return src / max(tot, vec3(1e-5)) * (1.0 - exp(-tot));
 }

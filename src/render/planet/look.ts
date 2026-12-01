@@ -103,10 +103,11 @@ export function deriveAtmosphere(body: BodyDescriptor): AtmosphereLook | null {
       break;
     case 'toxic':
       tauM = 0.38;
-      tintM = [1.0, 0.93, 0.72];
+      // Sulphuric-acid haze: yellowish, and it reaches above the (blue) Rayleigh gas.
+      tintM = [1.0, 0.9, 0.66];
       extM = [1.03, 1.0, 0.96];
       g = 0.68;
-      hMRatio = 0.7;
+      hMRatio = 0.95;
       break;
     case 'gasGiant':
       tauM = 0.07;
