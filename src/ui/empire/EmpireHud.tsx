@@ -39,7 +39,7 @@ export function EmpireTopBar() {
           <h4>XP · research points</h4>
           <p>XP pays for research. Labs give more XP; discoveries, colonies and victories give a bonus.</p>
           <Row k="Per day" v={`+${econ.xpPerDay.toFixed(1)}`} tone="pos" />
-          <Row k="Researching" v={active ? `${active.def.name} · ${active.daysLeft} days left` : 'Nothing — pick a project'} />
+          <Row k="Researching" v={active ? `${active.def.name} · ${active.daysLeft} days left` : emp.research.done.length >= app.sim.empire.research.length ? 'All research complete' : 'Nothing — pick a project'} />
           <Row k="Researched" v={`${emp.research.done.length} of ${app.sim.empire.research.length}`} />
         </Stat>
         <Stat id="people" icon="population" label="People" value={people(emp.population)} sub={<span>room for {people(econ.populationCap)}</span>}>
@@ -105,7 +105,7 @@ export function EmpireGoal() {
       openResearch(tab ?? 'space');
       return;
     }
-    openEmpirePanel(g.panel);
+    openEmpirePanel(g.panel, g.planet ?? null);
   };
   return (
     <button type="button" class="gx-emp-goal gx-glass" onClick={go} aria-label={`Next step: ${g.title}. ${g.text}`}>

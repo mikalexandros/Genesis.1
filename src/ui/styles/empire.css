@@ -113,10 +113,15 @@
 .gx-picker__how li > :first-child { flex: none; margin-top: 2px; color: var(--accent); }
 .gx-picker__how strong { color: var(--text); }
 
-/* ---------- small screens */
-@media (max-width: 900px) {
-  .gx-emp-goal { top: auto; bottom: 84px; right: 8px; width: min(300px, calc(100% - 16px)); }
+/* ---------- small screens (same container breakpoints as the rest of the HUD) */
+@container gx (max-width: 880px) {
   .gx-emp-resbar { position: static; width: 100%; }
-  .gx-game.is-empire .gx-panel { top: 150px; }
+  .gx-game.is-empire .gx-rail, .gx-game.is-empire .gx-panel { top: 150px; }
+  .gx-emp-goal { top: 150px; }
   .gx-emp-reach { grid-template-columns: 1fr; }
+}
+@container gx (max-width: 760px) {
+  .gx-game.is-empire .gx-rail { top: auto; }
+  .gx-emp-goal { left: 8px; right: 8px; width: auto; }
+  .gx-game.has-panel .gx-emp-goal { display: none; }
 }

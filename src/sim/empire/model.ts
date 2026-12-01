@@ -77,6 +77,9 @@ export function catalogue(seed: string): Catalogue {
 
   // Nearby stars: procedural planets.
   const stars = NEARBY_STARS.filter((s) => s.distanceLy <= EMP_STAR_LIMIT_LY);
+  // Alien names: a seed-shuffled list, each used once (a star suffix only if the list ever runs out).
+  const names = [...ALIEN_FACTION_NAMES].sort((a, b) => hashString(`${seed}|n|${a}`) - hashString(`${seed}|n|${b}`));
+  let named = 0;
   stars.forEach((star) => {
     let sys;
     try { sys = getSystem(seed, star.id); } catch { return; }
@@ -91,7 +94,8 @@ export function catalogue(seed: string): Catalogue {
     const hasFaction = h01(`${seed}|fac|${star.id}`) < 0.66;
     const factionId = `alien:${star.id}`;
     if (hasFaction) {
-      const name = ALIEN_FACTION_NAMES[(hashString(`${seed}|name`) + factions.length) % ALIEN_FACTION_NAMES.length];
+      const name = named < names.length ? names[named] : `${names[named % names.length]} of ${star.name}`;
+      named++;
       factions.push({ id: factionId, name, systemId: sys.id, raidShare: 0.35 });
     }
     let held = 0;
@@ -124,7 +128,7 @@ export function catalogue(seed: string): Catalogue {
       });
     });
     // A faction with no solid world to hold has nothing to defend.
-    if (hasFaction && held === 0) factions.pop();
+    if (hasFaction && held === 0) { factions.pop(); named--; }
   });
 
   const cat: Catalogue = { list, byId: new Map(list.map((p) => [p.id, p])), factions };
@@ -162,10 +166,7 @@ export function createEmpire(state: GameState): EmpireState {
     nextMissionId: 1,
     stats: { conquered: 0, colonized: 0, raidsRepelled: 0, raidsLost: 0, battlesLost: 0 },
   };
-  for (const f of cat.factions) {
-    const power = Math.max(0, ...cat.list.filter((p) => p.faction === f.id).map((p) => p.startDefense));
-    emp.factions[f.id] = { id: f.id, name: f.name, systemId: f.systemId, raidPower: Math.max(5, power * f.raidShare), nextRaidDay: -1, alive: true };
-  }
+  emp.factions = createFactions(state.seed);
   for (const p of cat.list) {
     if (p.scanTier > 0) continue;
     emp.planets[p.id] = newPlanetState(p, 0);
@@ -173,6 +174,16 @@ export function createEmpire(state: GameState): EmpireState {
   emp.planets[EARTH].owner = 'player';
   emp.planets[EARTH].ownedDay = 0;
   return emp;
+}
+
+function createFactions(seed: string): EmpireState['factions'] {
+  const cat = catalogue(seed);
+  const out: EmpireState['factions'] = {};
+  for (const f of cat.factions) {
+    const power = Math.max(0, ...cat.list.filter((p) => p.faction === f.id).map((p) => p.startDefense));
+    out[f.id] = { id: f.id, name: f.name, systemId: f.systemId, raidPower: Math.max(5, power * f.raidShare), nextRaidDay: -1, alive: true };
+  }
+  return out;
 }
 
 function newPlanetState(p: EmpPlanetInfo, day: number): EmpPlanetState {
@@ -698,8 +709,10 @@ export function economyView(state: GameState): EmpEconomyView | null {
   return {
     incomePerDay: inc.total, taxes: inc.taxes, factories: inc.factories, colonies: inc.colonies, upkeep: inc.upkeep,
     xpPerDay: xpPerDay(emp), populationCap: populationCap(emp), resourcesPerDay: resourcesPerDay(state.seed, emp),
-    soldiersPerDay: emp.buildings.barracks * ECON.soldiersPerBarracks,
-    warshipsPerDay: stat(emp, 'shipyard') > 0 ? emp.buildings.shipyard * ECON.warshipsPerShipyard : 0,
+    soldiersPerDay: emp.money > 0 ? Math.max(0, Math.min(emp.buildings.barracks * ECON.soldiersPerBarracks, soldierCap(emp) - totalSoldiers(emp))) : 0,
+    warshipsPerDay: stat(emp, 'shipyard') > 0 && emp.money > 0 && totalWarships(emp) < warshipCap(emp) && emp.resources.metals >= ECON.warshipMetals ? emp.buildings.shipyard * ECON.warshipsPerShipyard : 0,
+    soldierCap: soldierCap(emp),
+    warshipCap: warshipCap(emp),
     armyPower: forcePower(emp, emp.soldiers, emp.warships, true),
     defensePower: defensePower(emp),
     soldierPower: soldierPower(emp), warshipPower: warshipPower(emp),
@@ -763,7 +776,7 @@ export function planetView(state: GameState, id: BodyId): EmpPlanetView | null {
   const p = emp.planets[id];
   if (!info || !p) return null;
   const mission = emp.missions.find((m) => m.target === id) ?? null;
-  const status = id === EARTH ? 'home' : p.owner === 'player' ? 'owned' : mission ? 'enroute' : p.owner === 'none' ? 'free' : 'enemy';
+  const status = id === EARTH ? 'home' : p.owner === 'player' ? 'owned' : p.owner !== 'none' ? 'enemy' : mission ? 'enroute' : 'free';
   const faction = p.owner !== 'player' && p.owner !== 'none' ? emp.factions[p.owner] : undefined;
   const reach = reachNote(emp, info);
   let colonizeV: EmpPlanetView['colonize'] = null;
@@ -796,11 +809,14 @@ export function planetViews(state: GameState): EmpPlanetView[] {
 export function empireKnowledge(state: GameState, id: BodyId): 0 | 3 {
   const emp = state.empire;
   if (!emp) return 3;
-  if (!catalogue(state.seed).byId.has(id)) {
-    // A moon we do not track around a planet we do: follow the planet (the engine hides moons of hidden parents).
-    return 3;
-  }
-  return emp.planets[id] ? 3 : 0;
+  if (catalogue(state.seed).byId.has(id)) return emp.planets[id] ? 3 : 0;
+  // Not tracked: stars are always drawn; a moon follows its planet; any other body stays hidden.
+  let sys;
+  try { sys = getSystem(state.seed, id.split(':')[0]); } catch { return 0; }
+  if (sys.star.id === id) return 3;
+  const body = sys.bodies.find((b) => b.id === id);
+  if (body?.kind === 'moon' && body.parentId && body.parentId !== id) return empireKnowledge(state, body.parentId);
+  return 0;
 }
 
 /** Star systems the player may look at in 3D: the home system and every system with a discovered planet. */
@@ -823,18 +839,18 @@ export function goal(state: GameState): EmpGoal | null {
   if (emp.buildings.factory === 0) return { title: 'Build a factory', text: 'Factories earn money every day. Open Upgrades and buy one.', panel: 'upgrades' };
   if (!emp.research.done.length && !emp.research.active) return { title: 'Start research', text: 'XP comes in every day. Open Research and pick a project, e.g. Improved telescopes.', panel: 'research' };
   const moon = emp.planets['sol:earth:moon'];
-  if (moon && moon.owner === 'none' && !emp.missions.some((m) => m.target === 'sol:earth:moon')) return { title: 'Colonize the Moon', text: 'Our rockets can reach the Moon. It gives Helium-3. Open Planets → Moon → Colonize.', panel: 'planets' };
+  if (moon && moon.owner === 'none' && !emp.missions.some((m) => m.target === 'sol:earth:moon')) return { title: 'Colonize the Moon', text: 'Our rockets can reach the Moon. It gives Helium-3. Open Planets → Moon → Colonize.', panel: 'planets', planet: 'sol:earth:moon' };
   if (emp.buildings.lab === 0) return { title: 'Build a research lab', text: 'Labs give more XP, so research goes faster.', panel: 'upgrades' };
   if (!done('s-rkt2')) return { title: 'Research the Mk II rocket', text: 'It reaches Mars and Venus. Research → Space.', panel: 'research' };
   if (emp.buildings.barracks === 0) return { title: 'Build barracks', text: 'Soldiers protect your colonies and conquer planets. Upgrades → Military.', panel: 'upgrades' };
   const mars = emp.planets['sol:mars'];
-  if (mars && mars.owner === 'none' && stat(emp, 'rocket') >= 2 && !emp.missions.some((m) => m.target === 'sol:mars')) return { title: 'Colonize Mars', text: 'Mars gives metals and water.', panel: 'planets' };
+  if (mars && mars.owner === 'none' && stat(emp, 'rocket') >= 2 && !emp.missions.some((m) => m.target === 'sol:mars')) return { title: 'Colonize Mars', text: 'Mars gives metals and water.', panel: 'planets', planet: 'sol:mars' };
   if (!done('s-tel1')) return { title: 'Look further', text: 'Research Improved telescopes to find new planets.', panel: 'research' };
   if (!done('s-rkt3')) return { title: 'Build a nuclear rocket', text: 'Research the Mk III rocket (needs Helium-3 from the Moon) to reach Jupiter.', panel: 'research' };
   const enemy = planetViews(state).find((v) => v.status === 'enemy' && v.reachable);
-  if (enemy) return { title: `Conquer ${enemy.info.name}`, text: `Held by ${enemy.ownerName} (strength ${Math.round(enemy.state.defense)}). Build up your army, then attack.`, panel: 'military' };
+  if (enemy) return { title: `Conquer ${enemy.info.name}`, text: `Held by ${enemy.ownerName} (strength ${Math.round(enemy.state.defense)}). Build up your army, then attack.`, panel: 'planets', planet: enemy.info.id };
   const free = planetViews(state).find((v) => v.status === 'free' && v.reachable);
-  if (free) return { title: `Colonize ${free.info.name}`, text: 'More colonies mean more money and resources.', panel: 'planets' };
+  if (free) return { title: `Colonize ${free.info.name}`, text: 'More colonies mean more money and resources.', panel: 'planets', planet: free.info.id };
   const nextRocket = researchForRocket(stat(emp, 'rocket') + 1);
   if (nextRocket && !done(nextRocket.id)) return { title: `Research ${nextRocket.name}`, text: nextRocket.description, panel: 'research' };
   const nextTel = researchForTelescope(stat(emp, 'telescope') + 1);
@@ -844,12 +860,39 @@ export function goal(state: GameState): EmpGoal | null {
 
 /* ================================================================== save validation */
 
-export function validateEmpire(emp: unknown): void {
+export function validateEmpire(emp: unknown, seed: string): void {
+  const bad = (what: string): never => { throw new Error(`Invalid save: empire ${what}.`); };
   const e = emp as EmpireState;
-  if (!e || typeof e !== 'object') throw new Error('Invalid save: empire data is not an object.');
-  if (typeof e.day !== 'number' || typeof e.money !== 'number' || typeof e.xp !== 'number') throw new Error('Invalid save: empire numbers are missing.');
-  if (!e.buildings || !e.resources || !e.planets || !e.research || !Array.isArray(e.research.done) || !Array.isArray(e.missions)) throw new Error('Invalid save: empire data is incomplete.');
-  if (typeof e.elapsedDays !== 'number') e.elapsedDays = e.day;
-  for (const id of BUILDING_IDS) if (typeof e.buildings[id] !== 'number') e.buildings[id] = 0;
-  for (const r of RESOURCE_IDS) if (typeof e.resources[r] !== 'number') e.resources[r] = 0;
+  if (!e || typeof e !== 'object') bad('data is not an object');
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  for (const k of ['day', 'money', 'xp', 'population', 'soldiers', 'warships', 'startAge'] as const) if (!fin(e[k])) bad(`field "${k}" is missing or not a number`);
+  if (!fin(e.elapsedDays)) e.elapsedDays = e.day;
+  if (!fin(e.scan)) e.scan = 0;
+  if (!e.buildings || typeof e.buildings !== 'object') bad('upgrades are missing');
+  for (const id of BUILDING_IDS) if (!fin(e.buildings[id])) e.buildings[id] = 0;
+  if (!e.resources || typeof e.resources !== 'object') bad('resources are missing');
+  for (const r of RESOURCE_IDS) if (!fin(e.resources[r])) e.resources[r] = 0;
+  if (!e.research || !Array.isArray(e.research.done)) bad('research is missing');
+  const a = e.research.active;
+  if (a !== null && (typeof a !== 'object' || typeof a.id !== 'string' || !fin(a.startDay) || !fin(a.doneDay))) bad('active research is malformed');
+  if (!e.planets || typeof e.planets !== 'object') bad('planets are missing');
+  for (const [id, p] of Object.entries(e.planets)) {
+    if (!p || typeof p.owner !== 'string' || !fin(p.defense) || !fin(p.discoveredDay)) bad(`planet "${id}" is malformed`);
+  }
+  if (!e.planets[EARTH]) bad('home world is missing');
+  if (!Array.isArray(e.missions)) bad('missions are missing');
+  for (const m of e.missions) {
+    if (!m || (m.kind !== 'colonize' && m.kind !== 'attack') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
+  }
+  if (!fin(e.nextMissionId)) e.nextMissionId = e.missions.reduce((n, m) => Math.max(n, m.id + 1), 1);
+  if (!e.carry || !fin(e.carry.soldiers) || !fin(e.carry.warships)) e.carry = { soldiers: 0, warships: 0 };
+  const st = e.stats && typeof e.stats === 'object' ? e.stats : ({} as EmpireState['stats']);
+  e.stats = { conquered: st.conquered | 0, colonized: st.colonized | 0, raidsRepelled: st.raidsRepelled | 0, raidsLost: st.raidsLost | 0, battlesLost: st.battlesLost | 0 };
+  if (!e.factions || typeof e.factions !== 'object') e.factions = {};
+  // Rebuild any faction the save lacks from the catalogue (as at creation).
+  const fresh = createFactions(seed);
+  for (const [id, f] of Object.entries(fresh)) {
+    const cur = e.factions[id];
+    if (!cur || typeof cur.name !== 'string' || !fin(cur.raidPower) || !fin(cur.nextRaidDay) || typeof cur.alive !== 'boolean') e.factions[id] = f;
+  }
 }

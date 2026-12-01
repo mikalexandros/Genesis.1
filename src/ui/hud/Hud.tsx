@@ -125,7 +125,7 @@ export function EventFeed() {
             type="button"
             class={`gx-feed__item gx-glass is-${e.severity}`}
             onClick={() => {
-              if (app.state?.empire) { if (e.ref?.bodyId && app.state.empire.planets[e.ref.bodyId]) openEmpirePlanet(e.ref.bodyId); else if (e.kind === 'tech') openPanel.value = 'emp-research'; else if (e.kind === 'upgrade') openPanel.value = 'emp-upgrades'; return; }
+              if (app.state?.empire) { if (e.ref?.bodyId && app.state.empire.planets[e.ref.bodyId]) openEmpirePlanet(e.ref.bodyId); else if (e.kind === 'tech') openPanel.value = 'emp-research'; else if (e.kind === 'upgrade' || e.kind === 'economy') openPanel.value = 'emp-upgrades'; else if (e.kind === 'disaster' || e.icon === 'military') openPanel.value = 'emp-military'; else openPanel.value = 'emp-planets'; return; }
               if (e.kind === 'discovery' && e.ref?.bodyId && app.state) { openLife(app, { civId: e.ref.alienCivId ?? null }); return; }
               if (e.kind === 'space' && e.ref?.missionId !== undefined && app.state) { openMission(app, e.ref.missionId); return; }
               if (e.kind === 'space' && e.ref?.settlementId !== undefined && e.ref.bodyId) { app.focusBody(e.ref.bodyId); openPanel.value = 'planet'; return; }

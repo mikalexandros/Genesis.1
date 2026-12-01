@@ -190,11 +190,15 @@ export function mountUI(root: HTMLElement, app: GameApp): () => void {
   });
 
   // Empire mode: clicking a discovered planet in 3D shows it in the Planets panel when that panel is open.
-  let lastSel = app.selection.peek();
+  let lastEmpPick = app.picked.peek().n;
+  let lastScreen = app.screen.peek();
   const stopEmpSel = effect(() => {
-    const id = app.selection.value;
-    if (id === lastSel) return;
-    lastSel = id;
+    const scr = app.screen.value;
+    if (scr !== lastScreen) { lastScreen = scr; empPlanet.value = null; }
+    const pick = app.picked.value;
+    if (pick.n === lastEmpPick) return;
+    lastEmpPick = pick.n;
+    const id = pick.id;
     const s = app.state;
     if (!id || !s?.empire || !s.empire.planets[id]) return;
     if (openPanel.peek() === 'emp-planets') empPlanet.value = id;

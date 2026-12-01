@@ -62,6 +62,8 @@ export class GameApp {
   readonly speed = signal<SpeedLevel>(0);
   readonly view = signal<ViewInfo>({ level: 'planet', focusId: null, distanceKm: 0, altitudeKm: 0, transitioning: false });
   readonly selection = signal<BodyId | null>(null);
+  /** The body the player last clicked in the 3D view (not set by code-driven focus changes). */
+  readonly picked = signal<{ id: BodyId | null; n: number }>({ id: null, n: 0 });
   /** True while the renderer is baking / loading. */
   readonly busy = signal(false);
   /** Major events waiting for their cinematic presentation, oldest first. */
@@ -204,7 +206,9 @@ export class GameApp {
     this.renderer = makeRenderer({ canvas, quality: this.settings.peek().quality });
     if (this.settings.peek().toneMapping === 'agx') this.renderer.setToneMapping('agx');
     this.renderer.onPick((id) => {
-      if (this.screen.peek() === 'game') this.selection.value = id;
+      if (this.screen.peek() !== 'game') return;
+      this.selection.value = id;
+      this.picked.value = { id, n: this.picked.peek().n + 1 };
     });
     this.renderer.onMapPointer((e) => this.onMapPointer(e.type, e.territory, e.x, e.y));
     this.renderer.onGalaxyPick((id) => {

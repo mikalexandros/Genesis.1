@@ -164,4 +164,53 @@ describe('Empire mode', () => {
     expect(e.research.done).not.toContain('s-rkt5');
     expect(Object.values(e.planets).filter((p) => p.owner === 'player').length).toBeGreaterThanOrEqual(5);
   });
+
+  it('never draws planets of other stars that were not discovered (tracked or not)', () => {
+    for (const seed of ['a', 'x', 'empire-test']) {
+      const s = newEmpire(seed);
+      for (const id of ['barnards-star', 'proxima-centauri', 'epsilon-eridani', 'tau-ceti']) {
+        const sys = sim.system(s, id);
+        expect(sim.empire.knowledge(s, sys.star.id)).toBe(3);
+        for (const b of sys.bodies) expect(sim.empire.knowledge(s, b.id)).toBe(0);
+      }
+    }
+  });
+
+  it('gives every faction its own name', () => {
+    for (const seed of ['a', 'x', 'b', 'c', 'empire-test']) {
+      const names = Object.values(newEmpire(seed).empire!.factions).map((f) => f.name);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  it('rejects incomplete saves and repairs optional parts', () => {
+    const s = newEmpire();
+    const drop = (k: string): string => { const j = JSON.parse(sim.serialize(s)); delete j.empire[k]; return JSON.stringify(j); };
+    expect(() => sim.deserialize(drop('population'))).toThrow(/Invalid save/);
+    expect(() => sim.deserialize(drop('missions'))).toThrow(/Invalid save/);
+    const repaired = sim.deserialize(drop('factions'));
+    expect(Object.keys(repaired.empire!.factions).length).toBe(Object.keys(s.empire!.factions).length);
+    days(repaired, 5);
+    expect(Number.isFinite(repaired.empire!.money)).toBe(true);
+  });
+
+  it('an enemy planet under attack is still shown as an enemy with its strength', () => {
+    const s = newEmpire();
+    const e = s.empire!;
+    e.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    days(s, 120);
+    e.soldiers = 100_000;
+    expect(sim.empire.attack(s, 'sol:jupiter:ganymede').ok).toBe(true);
+    const v = sim.empire.planetView(s, 'sol:jupiter:ganymede')!;
+    expect(v.status).toBe('enemy');
+    expect(v.mission?.kind).toBe('attack');
+  });
+
+  it('reports no soldier training once the barracks are full', () => {
+    const s = newEmpire();
+    s.empire!.money = 1e9;
+    sim.empire.build(s, 'barracks');
+    s.empire!.soldiers = 20_000;
+    expect(sim.empire.economyView(s)!.soldiersPerDay).toBe(0);
+  });
 });

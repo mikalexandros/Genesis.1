@@ -177,6 +177,16 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, '11-military.png') });
     check('military panel shows soldiers', /soldiers/i.test(await page.locator('.gx-panel').innerText()));
 
+    /* ---- narrow screen: the rail becomes a bottom bar and does not cover the view ---- */
+    await page.locator('.gx-panel .gx-btn.is-ghost.is-icon').last().click().catch(() => {});
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(600);
+    const railBox = await page.locator('.gx-rail').boundingBox();
+    check('narrow screen: rail is a short bottom bar', !!railBox && railBox.height < 90 && railBox.y > 700, JSON.stringify(railBox));
+    await page.screenshot({ path: path.join(OUT, '12-phone.png') });
+    await page.setViewportSize(VIEW);
+    await page.waitForTimeout(400);
+
     /* ---- save / load ---- */
     const before = await emp(page);
     await page.evaluate(() => window.__genesis.saveGame('e2e-empire', 'E2E empire'));

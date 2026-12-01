@@ -220,6 +220,8 @@ export const SOL_FACTIONS: readonly (FactionSpec & { systemId: string })[] = [
 export const ALIEN_FACTION_NAMES: readonly string[] = [
   'Vorr Hegemony', "Kel'tari Swarm", 'Ossian Collective', 'Drex Dominion', 'Ulun Remnant', 'Sapphire Choir',
   'Thrax Brood', 'Ixil Concord', 'Morrow Clans', 'Zentha Empire', 'Quill Syndics', 'Nebari Watch',
+  'Oru Ascendancy', 'Vesh Covenant', 'Krall Horde', 'Lumen Accord', 'Sarrak Pact', 'Ythra Conclave',
+  'Gorrim Throng', 'Pale Archive', 'Hask Marauders', 'Tiael Union',
 ];
 
 /** Nearby stars used in Empire mode (ids from the catalogue) with their scan/rocket tier. */

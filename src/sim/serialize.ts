@@ -459,7 +459,7 @@ function validate(state: Json): void {
   if (state.galaxy !== GALAXY_PENDING) validateGalaxy(state.galaxy);
   if (state.multiplayer === undefined) bad('state.multiplayer is missing');
   if (state.multiplayer !== null) validateMultiplayer(state.multiplayer, civs);
-  if (state.empire !== undefined) validateEmpire(state.empire);
+  if (state.empire !== undefined) validateEmpire(state.empire, state.seed as string);
 }
 
 /** Structural check of the Phase 8 multiplayer state (sim builder extends it with the proposal / relation details). */

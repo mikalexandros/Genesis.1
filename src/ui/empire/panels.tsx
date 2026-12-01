@@ -90,6 +90,8 @@ export function EmpResearchPanel({ onClose }: { onClose: () => void }) {
             <div class="gx-kv"><span>Researching <strong>{active.def.name}</strong></span><strong>{active.daysLeft} days left</strong></div>
             <Bar value={active.progress} tone="grad" tall />
           </div>
+        ) : emp.research.done.length >= all.length ? (
+          <p class="gx-note"><Icon id="check" size={15} /><span>All research is complete.</span></p>
         ) : (
           <p class="gx-note"><Icon id="flask" size={15} /><span>Nothing is being researched. Pick a project: it costs XP (and sometimes resources) and takes some days.</span></p>
         )}
@@ -201,6 +203,7 @@ export function EmpPlanetsPanel({ onClose }: { onClose: () => void }) {
                     </span>
                     <span class="gx-emp-planet__side">
                       <span class={`gx-emp-chip ${STATUS[v.status].cls}`}>{STATUS[v.status].label}</span>
+                      {v.mission?.kind === 'attack' && <span class="gx-emp-chip is-enroute">Attacking</span>}
                       {!v.reachable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="lock" size={10} />Too far</span>}
                     </span>
                     <Icon id="chevron" size={14} />
@@ -315,8 +318,8 @@ export function EmpMilitaryPanel({ onClose }: { onClose: () => void }) {
       <PanelHeader icon="military" kicker={`Attack ${power(econ.armyPower)} · defence ${power(econ.defensePower)}`} title="Military" onClose={onClose} />
       <div class="gx-panel__body gx-scroll">
         <div class="gx-emp-figs">
-          <Fig label="Soldiers" value={num(emp.soldiers)} sub={econ.soldiersPerDay > 0 ? `+${num(econ.soldiersPerDay)}/day` : 'build Barracks'} />
-          <Fig label="Warships" value={num(emp.warships)} sub={econ.warshipsPerDay > 0 ? `1 per ${Math.round(1 / econ.warshipsPerDay)} days` : 'needs a Shipyard'} />
+          <Fig label="Soldiers" value={num(emp.soldiers)} sub={econ.soldiersPerDay > 0 ? `+${num(econ.soldiersPerDay)}/day` : emp.buildings.barracks === 0 ? 'build Barracks' : emp.money <= 0 ? 'no money: training stopped' : 'full: build more Barracks'} />
+          <Fig label="Warships" value={num(emp.warships)} sub={econ.warshipsPerDay > 0 ? `1 per ${Math.round(1 / econ.warshipsPerDay)} days` : emp.buildings.shipyard === 0 ? 'needs a Shipyard' : emp.money <= 0 ? 'no money: building stopped' : emp.resources.metals < 30 ? 'needs 30 metals each' : 'full: upgrade the Shipyard'} />
           <Fig label="Attack power" value={power(econ.armyPower)} />
           <Fig label="Defence" value={power(econ.defensePower)} sub="against raids" />
         </div>
@@ -381,7 +384,7 @@ export function EmpMilitaryPanel({ onClose }: { onClose: () => void }) {
             </ul>
           </Section>
         )}
-        <p class="gx-dim gx-emp-foot"><button type="button" class="gx-link" onClick={() => openEmpirePanel('planets')}>All planets</button></p>
+        <p class="gx-dim gx-emp-foot"><button type="button" class="gx-link" onClick={() => openEmpirePanel('planets', null)}>All planets</button></p>
       </div>
     </>
   );

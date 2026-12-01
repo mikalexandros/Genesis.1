@@ -235,8 +235,11 @@ export interface EmpEconomyView {
   xpPerDay: number;
   populationCap: number;
   resourcesPerDay: EmpResources;
+  /** Effective production now (0 at the cap, without money, or for warships without metals). */
   soldiersPerDay: number;
   warshipsPerDay: number;
+  soldierCap: number;
+  warshipCap: number;
   /** Power of the army at home. */
   armyPower: number;
   /** Defence of home and colonies against raids (buildings + army at home). */
@@ -256,6 +259,8 @@ export interface EmpGoal {
   title: string;
   text: string;
   panel: 'upgrades' | 'research' | 'planets' | 'military';
+  /** The planet the step is about (opened in the Planets panel). */
+  planet?: string;
 }
 
 export interface EmpCommandResult {
