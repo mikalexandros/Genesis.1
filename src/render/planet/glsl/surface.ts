@@ -262,7 +262,10 @@ void main() {
   float dn2 = n2.a - 0.5;
   // A coarser octave (tens of km on Earth) bridges the gap between the baked texels and the fine detail.
   vec4 n0 = texture(uNoise, N.yzx * (uDetail.x * 0.23) + 0.17);
-  float dn0 = n0.a - 0.5;
+  // Its mips are not fine enough to average it out at orbital range, so it is faded by its own texel
+  // footprint (64-texel tile): full strength close up, gone before it would read as whole-disc grain.
+  float fp0 = length(fwidth(N)) * uDetail.x * 0.23 * 64.0;
+  float dn0 = (n0.a - 0.5) * (1.0 - smoothstep(0.6, 3.0, fp0));
 #else
   float dn0 = 0.0;
   float dn1 = 0.0;
@@ -283,15 +286,20 @@ void main() {
   // --- ice and snow from the margin field; a warmer or colder climate just moves the threshold.
   float gain = 1.0 + uShade2.z * N.y * N.y;
   float mEff = margin - uVisualA.y * gain + (dn0 * 2.2 + dn1 * 1.4 + dn2) * uDetail.z;
-  float ice = smoothstep(-1.5, 1.5, mEff) * uShade2.y * (1.0 - smoothstep(0.0, 0.3, molten));
+  // The ramp widens to the screen-space rate of mEff, so a noisy margin never collapses to a speckled fringe.
+  float iceW = max(1.5, fwidth(mEff) * 1.5);
+  float ice = smoothstep(-iceW, iceW, mEff) * uShade2.y * (1.0 - smoothstep(0.0, 0.3, molten));
 
   // --- ground colour
   vec3 base = mA.rgb;
 #ifndef SURF_LOW
   // Local contrast: put back the high frequencies that bicubic magnification of the bake smooths away
-  // (a band-pass against a lower mip, so it vanishes on its own where the map is minified).
+  // (a band-pass against a lower mip). The LOD bias leaves a residual at every mip, so the strength is
+  // gated by the map's texel footprint: it only acts where the bake is magnified, not on whole-disc views.
+  float fpMap = length(fwidth(N)) * float(textureSize(uMapA, 0).x);
+  float lcK = 0.55 * (1.0 - smoothstep(0.6, 2.0, fpMap));
   vec3 baseBlur = texture(uMapA, N, 2.5).rgb;
-  base = max(base + (base - baseBlur) * 0.55, vec3(0.0));
+  base = max(base + (base - baseBlur) * lcK, vec3(0.0));
 #endif
 #ifdef PROC_LIFE
   // The baked cover is the full potential; a partly realised biosphere keeps its lushest cores and

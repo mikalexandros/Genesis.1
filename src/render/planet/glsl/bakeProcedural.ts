@@ -110,8 +110,10 @@ float mariaMask(vec3 d, float ta) {
     bias += 0.24 * exp(-pow(gAngle(d, gLatLon(-14.0, 100.0)) / 0.18, 2.0));  // Mare Tyrrhenum
     bias -= 0.50 * exp(-pow(gAngle(d, gLatLon(-42.5, 70.0)) / 0.26, 2.0));   // Hellas
     bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(-50.0, -43.0)) / 0.13, 2.0));  // Argyre
-    bias -= 0.50 * exp(-pow(gAngle(d, gLatLon(2.0, -112.0)) / 0.50, 2.0));   // Tharsis
-    bias -= 0.36 * exp(-pow(gAngle(d, gLatLon(20.0, 10.0)) / 0.30, 2.0));    // Arabia Terra
+    bias += 0.24 * exp(-pow(gAngle(d, gLatLon(-26.0, -87.0)) / 0.12, 2.0));  // Solis Lacus
+    bias += 0.20 * exp(-pow(gAngle(d, gLatLon(-12.0, -48.0)) / 0.12, 2.0));  // Aurorae Sinus
+    bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(4.0, -115.0)) / 0.36, 2.0));   // Tharsis
+    bias -= 0.24 * exp(-pow(gAngle(d, gLatLon(20.0, 10.0)) / 0.26, 2.0));    // Arabia Terra
     bias -= 0.30 * exp(-pow(gAngle(d, gLatLon(22.0, 147.0)) / 0.24, 2.0));   // Elysium
     // Wind-sculpted, finely fractal margins rather than smooth blobs.
     vec3 wf = gWarp(d * 6.0 + 2.7, 2, uSeed + 17u) * 0.5;
@@ -119,7 +121,7 @@ float mariaMask(vec3 d, float ta) {
     edgeW = 0.11;
     float thrM = mix(0.42, -0.12, amount);
     // Gradational margins: the dark ground thins out into the bright dust instead of ending at a shoreline.
-    return smoothstep(thrM - 0.1, thrM + 0.22, n + bias) * (0.55 + 0.45 * smoothstep(thrM, thrM + 0.3, n + bias));
+    return smoothstep(thrM - 0.1, thrM + 0.22, n + bias) * (0.7 + 0.3 * smoothstep(thrM, thrM + 0.3, n + bias));
   }
   float thr = mix(0.42, -0.12, amount);
   return smoothstep(thr, thr + edgeW, n + bias);
@@ -581,7 +583,8 @@ vec3 gTwist(vec3 d, vec3 c, float rad, float amount) {
 /** Smooth zonal jet profile (radians of longitude shift): neighbouring latitudes slide past each other. */
 float zonalShear(float latR) {
   float s = float(uSeed % 64u);
-  return 0.30 * sin(latR * 11.0 + s) + 0.12 * sin(latR * 27.0 + 1.7 * s);
+  // Gentle: a stronger or finer-scaled profile shears the zones into combed, brush-stroke streaks.
+  return 0.16 * sin(latR * 11.0 + s) + 0.04 * sin(latR * 27.0 + 1.7 * s);
 }
 
 vec3 gasColor(vec3 dIn, float ta) {
@@ -628,8 +631,10 @@ vec3 gasColor(vec3 dIn, float ta) {
       else             { la = (r.x * 2.0 - 1.0) * 60.0; lo = r.y * 360.0; rad = mix(0.015, 0.04, r.z); kind = 0.0; }
     } else {
       la = (r.x * 2.0 - 1.0) * 62.0; lo = r.y * 360.0;
-      rad = mix(0.012, 0.04, fract(r.z * 17.0));
-      kind = r.z < uBands.w * 0.5 ? 1.0 : 0.0;
+      // The first dozen slots may hold bright ovals with probability uBands.w (as many as before the
+      // vortex rework, same seeds and places); the rest only stir the bands.
+      kind = (i < 12 && r.z < uBands.w) ? 1.0 : 0.0;
+      rad = kind > 0.0 ? mix(0.016, 0.034, fract(r.z * 17.0)) : mix(0.012, 0.04, fract(r.z * 17.0));
     }
     vec3 c = gLatLon(la, lo);
     float hemi = la < 0.0 ? -1.0 : 1.0;
@@ -642,7 +647,7 @@ vec3 gasColor(vec3 dIn, float ta) {
       float ox = dot(o, eastC), oy = dot(o, cross(c, eastC));
       float x = sqrt(ox * ox * 0.55 + oy * oy) / rad;
       if (kind > 0.0) {
-        ovals = max(ovals, smoothstep(1.0, 0.45, x));
+        ovals = max(ovals, uJovian > 0.5 ? smoothstep(1.0, 0.45, x) : smoothstep(1.3, 0.6, x));
         ovalRim = max(ovalRim, smoothstep(1.55, 1.05, x) * smoothstep(0.7, 1.05, x));
       } else {
         barges = max(barges, smoothstep(1.0, 0.55, x));
