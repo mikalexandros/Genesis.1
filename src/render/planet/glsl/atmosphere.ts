@@ -81,15 +81,24 @@ float gPhaseM(float c, float g) {
  * blue-weighted boost (the deep blue of Earth's limb is mostly second-order light).
  */
 float gMsMie() {
+  // Saturates gently: thin hazes (giants, Earth) stay close to single scattering and keep their
+  // phase / terminator contrast; only optically thick dust and acid haze gain a real isotropic share.
   float t = dot(uAtmBetaMExt, vec3(0.3333)) * uAtmShape.y;
-  return 0.05 + 1.4 * t * t / (t * t + 0.03);
+  return 0.02 + 0.6 * t * t / (t * t + 0.1);
 }
 vec3 gMsRayleigh() {
   vec3 t = uAtmBetaR * uAtmShape.x;
-  return 1.0 + 1.2 * t / (t + 0.35);
+  return 1.0 + 0.8 * t / (t + 0.35);
 }
-/** Mie phase (times pi) with the isotropic multiple-scattering floor. */
-float gPhaseMs(float c, float g) { return gPhaseM(c, g) + 0.25 * gMsMie(); }
+/**
+ * Mie phase (times pi) with the isotropic multiple-scattering floor. Light scattered n times is
+ * tinted by the particle albedo n times, so the floor carries the haze colour once more (normalised
+ * so the brightest channel is unchanged): Martian dust glows butterscotch, not grey.
+ */
+vec3 gPhaseMs(float c, float g) {
+  vec3 tint = uAtmBetaM / max(max(uAtmBetaM.r, uAtmBetaM.g), max(uAtmBetaM.b, 1e-6));
+  return vec3(gPhaseM(c, g)) + 0.25 * gMsMie() * tint;
+}
 
 /**
  * Closed-form single scattering for a ground-terminated view path (plane-parallel slab solution

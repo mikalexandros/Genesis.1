@@ -466,8 +466,11 @@ void main() {
     float reach = (1.0 - lightsOn) * 0.5;
     float on = smoothstep(reach, reach + 0.22, mB.a) * lightsOn;
     float lit = mB.a * mB.a * on;
-    float halo = texture(uMapB, N, 3.5).a;
+    float halo = 0.0;
+#ifndef SURF_LOW
+    halo = texture(uMapB, N, 3.5).a;
     halo = halo * halo * on;
+#endif
 #ifndef SURF_LOW
     // Two octaves of ridged noise (towns strung along valleys and roads), each faded in only once its
     // cells span a few pixels, so the mean brightness is the same at every distance.

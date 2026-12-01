@@ -83,9 +83,7 @@ void main() {
   vec3 twilight = 0.6 * exp(-(extR * sqrt(6.2832 * uAtmShape.x) * 0.223
     + uAtmBetaMExt * sqrt(6.2832 * uAtmShape.y) * exp(-1.5 * uAtmShape.x / uAtmShape.y)));
   // Over the disc the wedge would paint a broad orange band across the night side: keep it to the limb.
-  // Over the disc only a narrow wedge survives: the warm band just past the terminator.
-  float wrap = TWILIGHT_WRAP;
-  if (ground) { twilight *= 0.8; wrap = 0.016; }
+  if (ground) twilight *= 0.1;
   for (int i = 0; i < STEPS; i++) {
     float u = (float(i) + jitter) / float(STEPS);
     float t, dt;
@@ -110,7 +108,7 @@ void main() {
     vec3 sunT = gAtmSunTransmittance(r, muS);
     if (muS < 0.0) {
       float rt = r * sqrt(max(1.0 - muS * muS, 0.0));
-      sunT = max(sunT, twilight * smoothstep(1.0 - wrap, 1.0, rt));
+      sunT = max(sunT, twilight * smoothstep(1.0 - TWILIGHT_WRAP, 1.0, rt));
     }
     vec3 att = sunT * exp(-tauView);
     float vis = 1.0 - cloudHide * step(r, cloudR);
@@ -126,19 +124,26 @@ void main() {
   fwd *= fwd; fwd *= fwd;
   inscatter *= 1.0 + 7.0 * fwd * fwd;
   if (ground) {
-    // Twilight band over the disc. Just past the terminator the air column is still lit by grazing,
-    // reddened sunlight (single scattering above the shadow line plus the higher orders it feeds);
-    // the marched single scattering alone leaves it too dim to read. Bell-shaped in the ground
-    // sun-elevation, coloured by the sunlight that skimmed the planet ~1.5 scale heights up.
+    // Twilight band over the disc: just past the terminator the ground is dark but the air above it
+    // still catches grazing, reddened sunlight, and the higher scattering orders it feeds (which the
+    // marched single scattering leaves out) glow orange-red. Estimated from the sunlight actually
+    // reaching three heights of the column above the ground point (planet shadow and Chapman
+    // reddening included), so it only appears where that air is lit and fades smoothly into the night.
     vec3 pg = ro + rd * t1;
     float muG = dot(pg, uSunDir) / length(pg);
-    float bell = smoothstep(-0.13, -0.02, muG) * (1.0 - smoothstep(-0.02, 0.07, muG));
-    // Deeper into the night the light reaching the column has crossed more air: orange -> red.
-    float m = mix(10.0, 34.0, smoothstep(0.0, -0.12, muG));
-    vec3 graze = exp(-m * ((uAtmBetaR + uAtmBetaA) * uAtmShape.x + uAtmBetaMExt * uAtmShape.y));
-    vec3 column = 1.0 - exp(-(uAtmBetaR * uAtmShape.x * gMsRayleigh() + uAtmBetaM * uAtmShape.y));
-    float fwdT = 0.6 + 0.8 * max(cosT, 0.0);
-    inscatter += uSunColor * uScatterGain * graze * column * bell * fwdT * 0.9 * (1.0 - cloudHide * 0.5);
+    float night = 1.0 - smoothstep(-0.05, 0.01, muG);
+    if (night > 0.0 && muG > -0.4) {
+      vec3 lit = vec3(0.0);
+      for (int k = 0; k < 3; k++) {
+        float h = uAtmShape.x * (1.0 + 1.6 * float(k));
+        // Squared: the light the higher orders redistribute has crossed the grazing path again.
+        vec3 tr = gAtmSunTransmittance(1.0 + h, muG);
+        lit += tr * tr * exp(-h / uAtmShape.x);
+      }
+      vec3 column = 1.0 - exp(-(uAtmBetaR * uAtmShape.x + uAtmBetaM * uAtmShape.y));
+      float fwdT = 0.7 + 0.6 * max(cosT, 0.0);
+      inscatter += uSunColor * uScatterGain * lit * column * (night * fwdT * 0.6);
+    }
   }
   // Break up 8-bit banding in the smooth glow (the tone-mapped gradient is very shallow).
   float grain = gIGN(gl_FragCoord.xy + 37.0) + gIGN(gl_FragCoord.yx + 91.0) - 1.0;
