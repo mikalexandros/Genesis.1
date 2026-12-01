@@ -75,7 +75,8 @@ void main() {
   // Single scattering in a slab of optical depth tau.
   float cosA = dot(V, L);                       // cos of the phase angle complement: 1 = back-scatter
   float back = 0.55 + 0.75 * pow(max(cosA, 0.0), 2.0) + 0.25 * cosA;   // icy particles favour back-scatter
-  float fwd = 0.30 + 2.2 * pow(max(-cosA, 0.0), 8.0);                   // fine dust lights up when back-lit
+  float fb = max(-cosA, 0.0);
+  float fwd = 0.30 + 1.2 * fb * fb * fb * fb + 2.4 * pow(fb, 16.0);    // fine dust lights up when back-lit
   float refl = muS / (muS + muV) * (1.0 - exp(-tau * (1.0 / muS + 1.0 / muV)));
   float dm = muS - muV;
   float trans = abs(dm) < 1e-3
@@ -83,7 +84,7 @@ void main() {
     : muS / dm * (exp(-tau / muS) - exp(-tau / muV));
   bool sameSide = V.y * L.y > 0.0;
   // Multiple scattering brightens dense rings on the lit face.
-  float I = sameSide ? refl * back * (1.0 + 0.6 * (1.0 - exp(-tau))) : trans * fwd;
+  float I = sameSide ? refl * back * (1.0 + 0.2 * (1.0 - exp(-tau))) : trans * fwd;
 
   vec3 col = prof.rgb * uSunColor * (I * lit * uRingParams.w);
   // Faint light reflected by the planet keeps the shadowed arc from going pure black.
