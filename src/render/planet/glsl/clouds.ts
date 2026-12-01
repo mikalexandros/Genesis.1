@@ -51,9 +51,10 @@ float cCells(vec3 q, float f, float regime, float popcorn, uint s) {
   float edge = w.y - w.x;                                   // 0 on cell walls
   // Each pattern is roughly zero-mean, so the texture redistributes cloud rather than removing it.
   float closed = smoothstep(0.03, 0.2, edge) - 0.78;        // cell interiors cloudy
-  float open = 0.35 - smoothstep(0.1, 0.42, edge);         // walls cloudy, centres clear
+  // Open cells: softer, irregular walls (cell size varies with f1) so rings don't read as a regular net.
+  float open = (0.32 - smoothstep(0.08, 0.5 + 0.25 * w.x, edge)) * 0.7;
   float puff = 0.3 - smoothstep(0.25, 0.65, w.x);           // isolated round puffs
-  float v = mix(closed, open, smoothstep(0.55, 0.9, regime));
+  float v = mix(closed, open, smoothstep(0.75, 1.15, regime));
   return mix(v, puff, popcorn);
 }
 
@@ -134,8 +135,10 @@ float cloudField(vec3 d, float ta) {
   float street = smoothstep(0.1, 0.5, gNoise(q * 2.2 + 17.0, uSeed + 59u)) * (1.0 - itcz);
   vec3 qc = qm + wm * 0.01;
   qc = vec3(qc.x, qc.y * (1.0 + 1.3 * street), qc.z) * vec3(1.0 - 0.45 * street, 1.0, 1.0 - 0.45 * street);
-  float cells = cCells(qc, 60.0, regime, popcorn, uSeed + 31u) * cResolve(60.0, ta)
-              + 0.4 * cCells(qc + 0.37, 150.0, regime, popcorn, uSeed + 37u) * cResolve(150.0, ta);
+  float cells = 0.0;
+  float r60 = cResolve(60.0, ta), r150 = cResolve(150.0, ta);
+  if (r60 > 0.0) cells += cCells(qc, 60.0, regime, popcorn, uSeed + 31u) * r60;
+  if (r150 > 0.0) cells += 0.4 * cCells(qc + 0.37, 150.0, regime, popcorn, uSeed + 37u) * r150;
   float partly = smoothstep(0.26, 0.6, c) * (1.0 - smoothstep(0.86, 1.15, c));
   c += cells * 0.26 * partly;
 
