@@ -260,7 +260,14 @@ void main() {
   vec4 n2 = texture(uNoise, N.zxy * (uDetail.x * 4.37) + 0.31);
   float dn1 = n1.a - 0.5;
   float dn2 = n2.a - 0.5;
+  // A coarser octave (tens of km on Earth) bridges the gap between the baked texels and the fine detail.
+  vec4 n0 = texture(uNoise, N.yzx * (uDetail.x * 0.23) + 0.17);
+  // Its mips are not fine enough to average it out at orbital range, so it is faded by its own texel
+  // footprint (64-texel tile): full strength close up, gone before it would read as whole-disc grain.
+  float fp0 = length(fwidth(N)) * uDetail.x * 0.23 * 64.0;
+  float dn0 = (n0.a - 0.5) * (1.0 - smoothstep(0.6, 3.0, fp0));
 #else
+  float dn0 = 0.0;
   float dn1 = 0.0;
   float dn2 = 0.0;
 #endif
@@ -269,18 +276,31 @@ void main() {
   //     stays crisp however far the map is magnified.
   float hd = hKm + (dn1 + 0.5 * dn2) * uDetail.y;
   float seaW = clamp((uVisualA.z - hd) / max(fwidth(hd), 1e-5) + 0.5, 0.0, 1.0);
-  float lakeW = clamp((inland - 0.5) / max(fwidth(inland), 1e-4) + 0.5, 0.0, 1.0);
+  // Lake shores get the same sub-texel breakup as the coast, so magnified lakes are not round blobs.
+  float inlandD = inland + (dn0 * 0.30 + dn1 * 0.18) * step(0.02, inland);
+  float lakeW = clamp((inlandD - 0.5) / max(fwidth(inlandD), 1e-4) + 0.5, 0.0, 1.0);
   float boil = 1.0 - smoothstep(0.08, 0.45, molten);
   float water = max(seaW, lakeW) * uShade2.x * boil;
   float river = inland * (1.0 - lakeW) * (1.0 - seaW) * uShade2.x * boil;
 
   // --- ice and snow from the margin field; a warmer or colder climate just moves the threshold.
   float gain = 1.0 + uShade2.z * N.y * N.y;
-  float mEff = margin - uVisualA.y * gain + (dn1 * 1.4 + dn2) * uDetail.z;
-  float ice = smoothstep(-1.5, 1.5, mEff) * uShade2.y * (1.0 - smoothstep(0.0, 0.3, molten));
+  float mEff = margin - uVisualA.y * gain + (dn0 * 2.2 + dn1 * 1.4 + dn2) * uDetail.z;
+  // The ramp widens to the screen-space rate of mEff, so a noisy margin never collapses to a speckled fringe.
+  float iceW = max(1.5, fwidth(mEff) * 1.5);
+  float ice = smoothstep(-iceW, iceW, mEff) * uShade2.y * (1.0 - smoothstep(0.0, 0.3, molten));
 
   // --- ground colour
   vec3 base = mA.rgb;
+#ifndef SURF_LOW
+  // Local contrast: put back the high frequencies that bicubic magnification of the bake smooths away
+  // (a band-pass against a lower mip). The LOD bias leaves a residual at every mip, so the strength is
+  // gated by the map's texel footprint: it only acts where the bake is magnified, not on whole-disc views.
+  float fpMap = length(fwidth(N)) * float(textureSize(uMapA, 0).x);
+  float lcK = 0.55 * (1.0 - smoothstep(0.6, 2.0, fpMap));
+  vec3 baseBlur = texture(uMapA, N, 2.5).rgb;
+  base = max(base + (base - baseBlur) * lcK, vec3(0.0));
+#endif
 #ifdef PROC_LIFE
   // The baked cover is the full potential; a partly realised biosphere keeps its lushest cores and
   // recedes from the margins (a patchy front, not a uniform fade).
@@ -293,7 +313,7 @@ void main() {
   float bl = gLuma(base);
   vec3 bare = mix(uBareA, uBareB, clamp(bl * 4.0 + dn1 * 0.8, 0.0, 1.0)) * (0.75 + 1.6 * bl);
   vec3 land = mix(base, bare, vegLoss);
-  land *= 1.0 + dn2 * 0.30 + dn1 * 0.12;
+  land *= 1.0 + dn2 * 0.30 + dn1 * 0.16 + dn0 * 0.30;
   land = mix(land, uOceanMid * 1.3 + 0.01, river * 0.75);
 #ifdef PROC_LIFE
   // --- ruins of a dead civilization on its old settlement sites, readable from orbit: a wide blight of
@@ -337,7 +357,12 @@ void main() {
   // --- ocean colour from depth: turquoise shelves -> blue -> deep navy
   float depth = max(uVisualA.z - hKm, 0.0);
   vec3 oc = mix(uOceanDeep, uOceanMid, exp(-depth / 1.3));
-  oc = mix(oc, uOceanShallow, exp(-depth / 0.075) * (1.0 - lakeW * 0.6));
+  // Shelves: only the shallowest water turns turquoise, and patchily (sediment, sea-grass, turbidity).
+  float shelf = exp(-depth / 0.05) * clamp(0.75 + dn0 * 1.2 + dn1 * 0.6, 0.0, 1.0);
+  oc = mix(oc, uOceanShallow, shelf * 0.8 * (1.0 - lakeW));
+  // Lakes sit above sea level (no bathymetry): dark, deep-looking water, slightly greener at the margins.
+  float lakeEdge = clamp(1.0 - (inland - 0.5) / max(fwidth(inland) * 3.0, 0.02), 0.0, 1.0);
+  oc = mix(oc, mix(mix(uOceanMid, uOceanDeep, 0.45), uOceanShallow * 0.6, lakeEdge * 0.35), lakeW * (1.0 - seaW));
 #ifdef PROC_LIFE
   if (uLifeA.a > 0.0) {
     // Blooms over the shelves: swirled by the currents, strongest in the shallows, absent under ice.
@@ -389,6 +414,7 @@ void main() {
   float rough = clamp(length(delta) * 2.2 + 0.12, 0.0, 1.0);
   delta += tangentPart(n1.rgb - 0.5, N) * uDetail.w * rough;
   delta += tangentPart(n2.rgb - 0.5, N).yzx * uDetail.w * rough * 0.6;
+  delta += tangentPart((n0.rgb - 0.5).zxy, N) * uDetail.w * rough * 0.8;
 #endif
   vec3 Nl = normalize(N + delta * (1.0 - 0.75 * ice));
   float ndl = max(dot(Nl, L), 0.0);
@@ -425,35 +451,70 @@ void main() {
   vec3 Hh = normalize(L + V);
   float ndh = max(dot(Nw, Hh), 0.0);
   float vdh = max(dot(V, Hh), 0.0);
-  float alpha = uShade.z * (1.0 + 0.5 * seaIce);
-  float a2 = alpha * alpha;
-  float dd = ndh * ndh * (a2 - 1.0) + 1.0;
-  float D = a2 / (G_PI * dd * dd);
+  // Sea-state roughness: calm doldrums and horse latitudes, choppy trade-wind belts, rough westerlies
+  // and Southern Ocean, with patchy gusts (glint streaks and dark calms, as seen from orbit).
+  float sLat = abs(N.y);
+  float windy = 0.62 + 0.38 * smoothstep(0.1, 0.25, sLat) * (1.0 - smoothstep(0.4, 0.5, sLat))
+              + 0.75 * smoothstep(0.6, 0.8, sLat);
+#ifndef SURF_LOW
+  windy *= 0.8 + 0.7 * clamp((texture(uNoise, N * 7.0 + 0.5).a - 0.5) * 2.5 + 0.35, 0.0, 1.0);
+#endif
+  float alpha = uShade.z * windy * (1.0 + 0.5 * seaIce);
   float k = alpha * 0.5;
   float vis = 0.25 / ((ndvw * (1.0 - k) + k) * (ndlw * (1.0 - k) + k));
   float F = 0.02 + 0.98 * pow(1.0 - vdh, 5.0);
+  // Two lobes: a tight core (the glint itself) and a broad sheen from the steepest wave facets.
+  float aC = alpha * 0.45;
+  float a2 = aC * aC;
+  float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+  float D = 0.55 * a2 / (G_PI * dd * dd);
+  a2 = alpha * alpha * 2.2;
+  dd = ndh * ndh * (a2 - 1.0) + 1.0;
+  D += 0.45 * a2 / (G_PI * dd * dd);
   float spec = D * vis * F * ndlw * G_PI * (1.0 - seaIce);
   float Fv = 0.02 + 0.98 * pow(1.0 - ndvw, 5.0);
-  vec3 waterRad = oc * (E * max(muS, 0.0) + sky) + E * spec + sky * Fv * 1.6 * (1.0 - seaIce);
+  // Deep water is dark but never black: a little up-welling light keeps its depth colour, and the
+  // reflected sky (Fresnel) takes over toward the limb.
+  vec3 waterRad = oc * (E * max(muS, 0.0) + sky) + E * spec + sky * Fv * 1.4 * (1.0 - seaIce);
 
   col = mix(landRad, waterRad, water);
   col += mix(land, oc, water) * uShade.w;
 
-  // --- night lights: warm, only where the sun is down, hidden under cloud, drowned by a risen sea
+  // --- night lights: warm, only where the sun is down, hidden under cloud, drowned by a risen sea.
+  //     A fine network (towns strung along roads, dark gaps between districts) where the detail resolves,
+  //     tone-compressed cores that only just bloom, and a soft halo of light scattered by the air.
   float lightsOn = uVisualA.w;
   if (lightsOn > 0.0) {
-    float lm = mB.a * mB.a;
     float reach = (1.0 - lightsOn) * 0.5;
-    float lit = lm * smoothstep(reach, reach + 0.22, mB.a) * lightsOn;
+    float on = smoothstep(reach, reach + 0.22, mB.a) * lightsOn;
+    float lit = mB.a * mB.a * on;
+    float halo = 0.0;
 #ifndef SURF_LOW
-    lit *= 0.55 + 1.5 * clamp(0.5 + dn2 * 2.2, 0.0, 1.0);
+    halo = texture(uMapB, N, 3.5).a;
+    halo = halo * halo * on;
+#endif
+#ifndef SURF_LOW
+    // Two octaves of ridged noise (towns strung along valleys and roads), each faded in only once its
+    // cells span a few pixels, so the mean brightness is the same at every distance.
+    float fill = smoothstep(0.4, 0.9, lit);
+    for (int oi = 0; oi < 2; oi++) {
+      vec3 q = N * (oi == 0 ? 22.0 : 105.0) + (oi == 0 ? 0.43 : 0.17);
+      float rr = 1.0 - abs(texture(uNoise, oi == 0 ? q : q.yzx).a * 2.0 - 1.0);
+      rr *= rr; rr *= rr;
+      float resolve = 1.0 - smoothstep(0.03, 0.12, length(fwidth(q)));
+      // Dense cores stay mostly filled in; the sprawl breaks up into the network.
+      lit *= mix(1.0, mix(0.12 + 2.4 * rr, 0.7 + 0.6 * rr, fill), resolve);
+    }
+    lit *= 0.8 + 0.4 * clamp(0.5 + dn2 * 2.2, 0.0, 1.0);
 #endif
     float night = smoothstep(0.10, -0.16, muS);
-    // Phase 7: dense cores burn whiter and HDR-bright (a gentle bloom), the sprawl stays dim sodium; thin cloud
-    // diffuses the glow instead of hiding it.
+    // Dense cores burn whiter and just past the bloom threshold, the sprawl stays dim sodium; thin
+    // cloud diffuses the glow instead of hiding it.
     vec3 tone = mix(uLightTone, vec3(1.0), smoothstep(0.15, 0.6, lit));
     tone = mix(tone, vec3(1.0, 0.93, 0.82) / max(uEmissiveColor, vec3(1e-3)) * max(max(uEmissiveColor.r, uEmissiveColor.g), uEmissiveColor.b), smoothstep(0.45, 0.9, lit) * 0.5);
-    emissive += uEmissiveColor * tone * lit * (0.85 + 1.6 * lit * lit) * night * (1.0 - 0.78 * cloudAbove) * (1.0 - water) * (1.0 - ice * 0.5);
+    float core = lit * (0.65 + 0.5 * lit * lit) / (1.0 + 0.25 * lit);
+    vec3 cityE = uEmissiveColor * tone * core + uEmissiveColor * uLightTone * halo * 0.15;
+    emissive += cityE * night * (1.0 - 0.78 * cloudAbove) * (1.0 - water) * (1.0 - ice * 0.5);
   }
 #ifdef HAS_GEO
   // City lights step back under the map so they do not read as data.
