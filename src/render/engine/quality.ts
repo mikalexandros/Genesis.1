@@ -39,9 +39,15 @@ export interface DeviceProbe {
   /** Touch-first device (coarse pointer). */
   coarsePointer: boolean;
   hardwareConcurrency: number;
+  /** The GPU was reset under this game recently (see noteGpuReset): start light. */
+  recentGpuReset?: boolean;
 }
 
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i;
+/** GPUs built into the processor (shared memory, a fraction of a discrete GPU's throughput). */
+const INTEGRATED_GPU = /intel|\bradeon(\(tm\))? graphics|\bvega \d+ graphics|adreno|mali|powervr/i;
+/** Names that mark a discrete GPU even when an integrated one is also named in the string. */
+const DISCRETE_GPU = /nvidia|geforce|quadro|\brtx\b|\bgtx\b|radeon (rx|pro)|\barc a\d/i;
 
 /**
  * Phase 7: the level 'auto' resolves to. Software rasterisers ⇒ 'low'; small GPUs / phones / very large screens on
@@ -51,8 +57,12 @@ const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render|mesa o
 export function resolveAutoQuality(probe?: DeviceProbe | null): { level: QualityLevel; reason: string } {
   if (!probe) return { level: 'medium', reason: 'No GPU information yet: medium until the device is probed.' };
   if (SOFTWARE_GPU.test(probe.renderer)) return { level: 'low', reason: `Software rendering (${probe.renderer.slice(0, 48)}): low keeps it responsive.` };
+  if (probe.recentGpuReset) return { level: 'low', reason: 'The graphics driver was reset while GENESIS ran recently: low keeps the GPU load small.' };
   if (probe.maxTextureSize < 8192) return { level: 'low', reason: `Small GPU (textures up to ${probe.maxTextureSize}px): low.` };
   if (probe.coarsePointer) return { level: 'medium', reason: 'Touch device: medium balances detail and battery.' };
+  if (INTEGRATED_GPU.test(probe.renderer) && !DISCRETE_GPU.test(probe.renderer)) {
+    return { level: 'medium', reason: `Integrated GPU (${probe.renderer.slice(0, 48)}): medium.` };
+  }
   if (probe.physicalPixels > 6e6 && probe.hardwareConcurrency <= 4) return { level: 'medium', reason: 'Very large screen on a modest machine: medium.' };
   return { level: 'high', reason: `Hardware GPU (${probe.renderer.slice(0, 48)}): high.` };
 }
@@ -69,4 +79,27 @@ export function resolvePreference(q: QualityPreference, probe?: DeviceProbe | nu
 /** Post-processing in use at a level (Phase 7 contract). */
 export function postFxOf(s: QualitySettings, exposure = 1): PostFxInfo {
   return { toneMapping: s.toneMapping, exposure, bloom: s.bloom, glare: s.glare };
+}
+
+/* ------------------------------------------------------------------ GPU resets */
+
+const RESET_KEY = 'genesis.gpuReset.v1';
+/** How long a GPU reset keeps 'auto' on low. */
+const RESET_MEMORY_MS = 7 * 24 * 3600 * 1000;
+
+/** Remember that the WebGL context was lost (driver reset / GPU overload) so the next start is light. */
+export function noteGpuReset(now = Date.now()): void {
+  try {
+    globalThis.localStorage?.setItem(RESET_KEY, String(now));
+  } catch { /* storage unavailable */ }
+}
+
+/** True when a GPU reset was noted within the last week. */
+export function recentGpuReset(now = Date.now()): boolean {
+  try {
+    const at = Number(globalThis.localStorage?.getItem(RESET_KEY) ?? NaN);
+    return Number.isFinite(at) && now - at >= 0 && now - at < RESET_MEMORY_MS;
+  } catch {
+    return false;
+  }
 }

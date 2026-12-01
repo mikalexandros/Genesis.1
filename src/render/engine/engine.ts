@@ -37,7 +37,7 @@ import { Controls } from './controls';
 import { pickBody, resetLabels, updateLabels } from './labels';
 import { GalaxyMode } from './galaxyMode';
 import { type FrameCounters, FramePipeline, ScaledPass } from './pipeline';
-import { type DeviceProbe, type QualitySettings, lowerQuality, postFxOf, resolvePreference, resolveQuality } from './quality';
+import { type DeviceProbe, type QualitySettings, lowerQuality, noteGpuReset, postFxOf, recentGpuReset, resolvePreference, resolveQuality } from './quality';
 import { type EngineFactories, type SceneDescription, SceneManager } from './scene';
 import { SystemModel } from './system-model';
 import { clamp, expStep } from './vec';
@@ -248,10 +248,16 @@ export class Engine implements EngineHost {
     opts.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.contextLost = true;
+      // The GPU gave up under this load: remember it, and come back at the lightest level.
+      noteGpuReset();
     }, o);
     opts.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
       this.viewsStale = true;
+      if (this.preference === 'auto' && this.quality !== 'low') {
+        this.qualityReason = 'The graphics driver was reset: switched to low to keep the GPU load small.';
+        this.applyLevel('low');
+      }
     }, o);
 
     this.debug = this.createDebug();
@@ -761,5 +767,6 @@ function probeDevice(renderer: THREE.WebGLRenderer, canvas: HTMLCanvasElement): 
     physicalPixels: Math.max(1, canvas.clientWidth) * Math.max(1, canvas.clientHeight) * dpr * dpr,
     coarsePointer: coarse,
     hardwareConcurrency: globalThis.navigator?.hardwareConcurrency ?? 4,
+    recentGpuReset: recentGpuReset(),
   };
 }
