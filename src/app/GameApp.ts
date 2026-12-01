@@ -62,6 +62,8 @@ export class GameApp {
   readonly speed = signal<SpeedLevel>(0);
   readonly view = signal<ViewInfo>({ level: 'planet', focusId: null, distanceKm: 0, altitudeKm: 0, transitioning: false });
   readonly selection = signal<BodyId | null>(null);
+  /** The body the player last clicked in the 3D view (not set by code-driven focus changes). */
+  readonly picked = signal<{ id: BodyId | null; n: number }>({ id: null, n: 0 });
   /** True while the renderer is baking / loading. */
   readonly busy = signal(false);
   /** Major events waiting for their cinematic presentation, oldest first. */
@@ -188,6 +190,8 @@ export class GameApp {
    */
   private readonly knowledgeOf = (id: BodyId): KnowledgeLevel => {
     const s = this.displayState;
+    // Empire mode: only what the telescopes have found is drawn (in every system, the home system too).
+    if (s.empire) return sim.empire.knowledge(s, id);
     if (this.viewedSystem.peek() === s.player.homeSystemId) return 3;
     return sim.knowledgeLevel(s, id);
   };
@@ -202,7 +206,9 @@ export class GameApp {
     this.renderer = makeRenderer({ canvas, quality: this.settings.peek().quality });
     if (this.settings.peek().toneMapping === 'agx') this.renderer.setToneMapping('agx');
     this.renderer.onPick((id) => {
-      if (this.screen.peek() === 'game') this.selection.value = id;
+      if (this.screen.peek() !== 'game') return;
+      this.selection.value = id;
+      this.picked.value = { id, n: this.picked.peek().n + 1 };
     });
     this.renderer.onMapPointer((e) => this.onMapPointer(e.type, e.territory, e.x, e.y));
     this.renderer.onGalaxyPick((id) => {
@@ -485,6 +491,30 @@ export class GameApp {
     return result;
   }
 
+  /**
+   * Empire mode: run one of the `sim.empire` actions on the live state. Failures become an error notice
+   * (and are returned); success refreshes the UI and shows the action's message.
+   */
+  empireAct(fn: (state: GameState) => { ok: boolean; error?: string; message?: string }, quiet = false): boolean {
+    const s = this.state;
+    if (!s?.empire || this.sessionMode.peek() !== 'single') return false;
+    let r: { ok: boolean; error?: string; message?: string };
+    try {
+      r = fn(s);
+    } catch (err) {
+      console.error('[genesis] empire action failed', err);
+      r = { ok: false, error: (err as Error)?.message ?? 'Action failed.' };
+    }
+    if (!r.ok) {
+      this.pushNotice('error', r.error ?? 'That is not possible right now.');
+      return false;
+    }
+    this.simDirty = true;
+    this.tick.value++;
+    if (r.message && !quiet) this.pushNotice('success', r.message);
+    return true;
+  }
+
   /** Game years per real second at the current speed (0 = paused); in multiplayer the server's speed. */
   yearsPerRealSecond(): number {
     if (!this.state) return 0;
@@ -525,6 +555,7 @@ export class GameApp {
 
   /** Select a body and fly to it; a body of another star system switches the view to that system first. */
   focusBody(bodyId: BodyId): void {
+    if (this.state?.empire && sim.empire.knowledge(this.state, bodyId) === 0) return;
     const sys = bodyId.split(':')[0];
     if (sys && sys !== this.viewedSystem.peek() && this.viewSystem(sys)) {
       this.selection.value = bodyId;
@@ -564,6 +595,9 @@ export class GameApp {
       return false;
     }
     if (id === this.viewedSystem.peek()) return true;
+    // Empire mode: only star systems where something was discovered.
+    const st = this.state;
+    if (st?.empire && !sim.empire.viewableSystems(st).includes(id)) return false;
     this.viewedSystem.value = id;
     this.selection.value = null;
     // Back home: open on the home world (the renderer applies the focus when the system arrives).
@@ -624,6 +658,8 @@ export class GameApp {
   setViewMode(mode: 'system' | 'galaxy'): void {
     if (!this.state || this.screen.peek() !== 'game') return;
     if (mode === this.viewMode.peek()) return;
+    // Empire mode has no galaxy map: stars appear in the Planets panel as they are discovered.
+    if (mode === 'galaxy' && this.state.empire) return;
     if (mode === 'galaxy') {
       this.refreshGalaxyMap(true);
       // Frame the selected system, else the one the 3D view showed (without selecting it).
@@ -710,8 +746,8 @@ export class GameApp {
    */
   private syncMap(): void {
     const s = this.displayState;
-    if (!this.isEarthCiv) {
-      // Multiplayer, a civilization founded on another world: Earth's political map is not theirs to draw.
+    if (!this.isEarthCiv || s.empire) {
+      // Empire mode: no political map. Multiplayer, a civilization founded on another world: Earth's political map is not theirs to draw.
       this.renderer.setMap(null, []);
       this.refreshMap();
       return;
@@ -731,7 +767,7 @@ export class GameApp {
     this.mapDirty = false;
     this.lastMap = performance.now();
     const s = this.state;
-    if (!s || this.screen.peek() !== 'game' || !this.isEarthCiv || sim.geoStatus(s).phase === 'locked') {
+    if (!s || this.screen.peek() !== 'game' || !this.isEarthCiv || s.empire || sim.geoStatus(s).phase === 'locked') {
       this.renderer.setMapOverlay(null);
       if (this.mapView.peek() !== null) this.mapView.value = null;
       if (this.mapHover.peek() !== null) this.mapHover.value = null;

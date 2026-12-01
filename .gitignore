@@ -6,3 +6,4 @@ test-output
 artifact
 server-data/
 __pycache__/
+release

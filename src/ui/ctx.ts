@@ -24,7 +24,7 @@ export function useGame(): { app: GameApp; state: GameState; civ: CivState } | n
   return { app, state, civ };
 }
 
-export type PanelId = 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
+export type PanelId = 'emp-upgrades' | 'emp-research' | 'emp-planets' | 'emp-military' | 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
 
 /** The one panel currently open from the rail (null = the world is unobstructed). */
 export const openPanel = signal<PanelId | null>(null);
@@ -63,6 +63,12 @@ export function openPlanner(opts: { type?: MissionTypeId; target?: MissionTarget
 export const galaxyTab = signal<'system' | 'neighbourhood' | 'events'>('neighbourhood');
 /** Galaxy panel: the large-scale event that is unfolded (null = none). */
 export const galaxyEvent = signal<number | null>(null);
+
+/** Empire mode: the planet shown in detail in the Planets panel (null = the list). */
+export const empPlanet = signal<string | null>(null);
+/** Empire mode: tabs of the Upgrades and Research panels. */
+export const empUpgradeTab = signal<'economy' | 'military'>('economy');
+export const empResearchTab = signal<'space' | 'military' | 'economy'>('space');
 
 /** Wars panel: the war that is unfolded. */
 export const openWar = signal<number | null>(null);

@@ -13,6 +13,7 @@ import './styles/worlds.css';
 import './styles/life.css';
 import './styles/space.css';
 import './styles/galaxy.css';
+import './styles/empire.css';
 
 import { render, type JSX } from 'preact';
 import { effect } from '@preact/signals';
@@ -44,11 +45,18 @@ import { WorldsPanel } from './panels/Worlds';
 import { DiplomacyPanel } from './panels/Diplomacy';
 import { PlayersPanel } from './panels/Players';
 import { Lobby } from './multiplayer/Lobby';
+import { EmpireGoal, EmpireTopBar } from './empire/EmpireHud';
+import { EmpMilitaryPanel, EmpPlanetsPanel, EmpResearchPanel, EmpUpgradesPanel } from './empire/panels';
+import { empPlanet } from './ctx';
 import './styles/multiplayer.css';
 
 const QUICKSAVE_SLOT = 'quicksave';
 
 const PANELS: Record<PanelId, (props: { onClose: () => void }) => JSX.Element | null> = {
+  'emp-upgrades': EmpUpgradesPanel,
+  'emp-research': EmpResearchPanel,
+  'emp-planets': EmpPlanetsPanel,
+  'emp-military': EmpMilitaryPanel,
   overview: OverviewPanel,
   development: DevelopmentPanel,
   technology: TechnologyPanel,
@@ -70,12 +78,16 @@ const PANELS: Record<PanelId, (props: { onClose: () => void }) => JSX.Element | 
 };
 
 function Game() {
+  const app = useApp();
+  void app.tick.value;
+  const empire = !!app.state?.empire;
   const open = openPanel.value;
   const Panel = open ? PANELS[open] : null;
   return (
-    <div class={`gx-game${open ? ' has-panel' : ''}`}>
-      <TopBar />
+    <div class={`gx-game${open ? ' has-panel' : ''}${empire ? ' is-empire' : ''}`}>
+      {empire ? <EmpireTopBar /> : <TopBar />}
       <Rail />
+      {empire && <EmpireGoal />}
       {Panel && open && (
         <aside class={`gx-panel gx-glass is-${open}`} key={open} aria-label={`${open} panel`}>
           <Panel onClose={() => (openPanel.value = null)} />
@@ -83,7 +95,7 @@ function Game() {
       )}
       <div class="gx-corner">
         <EventFeed />
-        <MapBar />
+        {!empire && <MapBar />}
         <ViewControls />
       </div>
       <MajorEvent />
@@ -135,7 +147,7 @@ export function mountUI(root: HTMLElement, app: GameApp): () => void {
       app.togglePause();
       return;
     }
-    if (e.key === 'g' || e.key === 'G') {
+    if ((e.key === 'g' || e.key === 'G') && !app.state?.empire) {
       e.preventDefault();
       app.setViewMode(app.viewMode.peek() === 'galaxy' ? 'system' : 'galaxy');
       return;
@@ -177,6 +189,21 @@ export function mountUI(root: HTMLElement, app: GameApp): () => void {
     }
   });
 
+  // Empire mode: clicking a discovered planet in 3D shows it in the Planets panel when that panel is open.
+  let lastEmpPick = app.picked.peek().n;
+  let lastScreen = app.screen.peek();
+  const stopEmpSel = effect(() => {
+    const scr = app.screen.value;
+    if (scr !== lastScreen) { lastScreen = scr; empPlanet.value = null; }
+    const pick = app.picked.value;
+    if (pick.n === lastEmpPick) return;
+    lastEmpPick = pick.n;
+    const id = pick.id;
+    const s = app.state;
+    if (!id || !s?.empire || !s.empire.planets[id]) return;
+    if (openPanel.peek() === 'emp-planets') empPlanet.value = id;
+  });
+
   render(<AppCtx.Provider value={app}><Root /></AppCtx.Provider>, root);
 
   return () => {
@@ -184,6 +211,8 @@ export function mountUI(root: HTMLElement, app: GameApp): () => void {
     stopNation();
     stopGalaxyPanel();
     stopPick();
+    stopEmpSel();
+    empPlanet.value = null;
     openPanel.value = null;
     render(null, root);
   };

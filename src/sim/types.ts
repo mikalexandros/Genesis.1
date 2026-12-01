@@ -10,6 +10,7 @@
  *  - Money is in abstract "credits" (¤). Energy is in watts. Population in individuals.
  *  - Indices (health, education, stability...) are 0..1 unless stated otherwise.
  */
+import type { EmpireState } from './empire/types';
 
 export type Years = number;
 
@@ -518,6 +519,8 @@ export interface GameState {
   galaxy: GalaxyState;
   /** Phase 8: player slots, inter-player relations / proposals, rules, victory. null in singleplayer (see "multiplayer"). */
   multiplayer: MultiplayerState | null;
+  /** Empire mode (the simple game): money, upgrades, XP research, discovered planets, army. Absent in classic games. */
+  empire?: EmpireState;
 }
 
 
@@ -845,6 +848,8 @@ export interface NewGameOptions {
   scenarioId: ScenarioId;
   seed?: string;
   civName?: string;
+  /** 'empire' (default in the menu) = the simple game; 'classic' = the full simulation. */
+  mode?: 'empire' | 'classic';
 }
 
 export interface ClockView {
@@ -3854,3 +3859,4 @@ export interface PlayerCivView {
     warBlocker: string | null;
   } | null;
 }
+

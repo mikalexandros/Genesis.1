@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest';
+import { sim } from '@/sim';
+import type { GameState } from '@/sim/types';
+
+const DAY = 1 / 365.25;
+
+function newEmpire(seed = 'empire-test'): GameState {
+  return sim.createGame({ scenarioId: 'modern', seed, mode: 'empire' });
+}
+
+function days(s: GameState, n: number): void {
+  for (let i = 0; i < n; i++) sim.advance(s, DAY);
+}
+
+describe('Empire mode', () => {
+  it('is only created when asked for', () => {
+    expect(sim.createGame({ scenarioId: 'modern', seed: 'x' }).empire).toBeUndefined();
+    const s = newEmpire();
+    expect(s.empire).toBeDefined();
+    expect(s.empire!.planets['sol:earth'].owner).toBe('player');
+  });
+
+  it('runs slowly: the fastest speed is about a week per real second, never a year', () => {
+    const s = newEmpire();
+    const daysPerSecond = sim.timeRate(s, 4) * 365.25;
+    expect(daysPerSecond).toBeGreaterThan(5);
+    expect(daysPerSecond).toBeLessThan(10);
+    expect(sim.timeRate(s, 0)).toBe(0);
+    expect(sim.clock(s, 0).primary).toBe('1 Jan 2026');
+  });
+
+  it('steps whole days independently of the frame size', () => {
+    const a = newEmpire('same');
+    const b = newEmpire('same');
+    days(a, 200);
+    for (let i = 0; i < 20; i++) sim.advance(b, 10 * DAY);
+    expect(b.empire!.day).toBe(a.empire!.day);
+    expect(b.empire!.money).toBeCloseTo(a.empire!.money, 6);
+    expect(Object.keys(b.empire!.planets).sort()).toEqual(Object.keys(a.empire!.planets).sort());
+  });
+
+  it('starts with only the nearest worlds discovered; the rest stay hidden', () => {
+    const s = newEmpire();
+    const found = sim.empire.planetViews(s).map((v) => v.info.id).sort();
+    expect(found).toEqual(['sol:earth', 'sol:earth:moon', 'sol:mars', 'sol:venus']);
+    expect(sim.empire.knowledge(s, 'sol:jupiter')).toBe(0);
+    expect(sim.empire.knowledge(s, 'sol:mars')).toBe(3);
+    expect(sim.empire.viewableSystems(s)).toEqual(['sol']);
+  });
+
+  it('buys upgrades with money and costs rise per level', () => {
+    const s = newEmpire();
+    const before = s.empire!.money;
+    const c1 = sim.empire.buildingViews(s).find((b) => b.def.id === 'factory')!.cost;
+    expect(sim.empire.build(s, 'factory').ok).toBe(true);
+    expect(s.empire!.money).toBe(before - c1);
+    const c2 = sim.empire.buildingViews(s).find((b) => b.def.id === 'factory')!.cost;
+    expect(c2).toBeGreaterThan(c1);
+    expect(sim.empire.build(s, 'shipyard').ok).toBe(false); // needs research
+    s.empire!.money = 0;
+    expect(sim.empire.build(s, 'houses').ok).toBe(false);
+  });
+
+  it('research costs XP, takes days and a better telescope finds new planets one by one', () => {
+    const s = newEmpire();
+    s.empire!.xp = 1000;
+    expect(sim.empire.startResearch(s, 's-rkt3').ok).toBe(false); // needs Mk II first
+    const r = sim.empire.startResearch(s, 's-tel1');
+    expect(r.ok).toBe(true);
+    expect(sim.empire.startResearch(s, 'e-automation').ok).toBe(false); // one at a time
+    days(s, 60);
+    expect(s.empire!.research.done).toContain('s-tel1');
+    days(s, 30);
+    expect(s.empire!.planets['sol:mercury']).toBeDefined();
+    expect(s.empire!.planets['sol:jupiter']).toBeDefined();
+    expect(s.empire!.planets['sol:saturn']).toBeUndefined();
+  });
+
+  it('rockets gate travel: Mars needs the Mk II rocket, which needs resources', () => {
+    const s = newEmpire();
+    s.empire!.money = 1e6;
+    expect(sim.empire.colonize(s, 'sol:mars').ok).toBe(false);
+    expect(sim.empire.planetView(s, 'sol:mars')!.reachNote).toMatch(/Mk II/);
+    s.empire!.xp = 1e4;
+    s.empire!.resources.metals = 0;
+    expect(sim.empire.startResearch(s, 's-rkt2').error).toMatch(/Metals/);
+    s.empire!.resources.metals = 1000;
+    s.empire!.resources.fuel = 1000;
+    expect(sim.empire.startResearch(s, 's-rkt2').ok).toBe(true);
+    days(s, 80);
+    expect(sim.empire.colonize(s, 'sol:mars').ok).toBe(true);
+    const travel = s.empire!.missions[0].arriveDay - s.empire!.day;
+    days(s, travel);
+    expect(s.empire!.planets['sol:mars'].owner).toBe('player');
+    expect(sim.empire.economyView(s)!.resourcesPerDay.water).toBeGreaterThan(0);
+  });
+
+  it('a strong army conquers an enemy planet; a weak one loses', () => {
+    const win = newEmpire();
+    const e = win.empire!;
+    e.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    days(win, 120);
+    expect(e.planets['sol:jupiter:ganymede']?.owner).toBe('outlaws');
+    e.soldiers = 2_000_000;
+    expect(sim.empire.attack(win, 'sol:jupiter:ganymede').ok).toBe(true);
+    expect(e.soldiers).toBe(0);
+    days(win, 120);
+    expect(e.planets['sol:jupiter:ganymede'].owner).toBe('player');
+    expect(e.soldiers).toBeGreaterThan(0);
+
+    const lose = newEmpire();
+    const l = lose.empire!;
+    l.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    days(lose, 120);
+    l.soldiers = 1000;
+    const def = l.planets['sol:jupiter:ganymede'].defense;
+    expect(sim.empire.planetView(lose, 'sol:jupiter:ganymede')!.attack!.chance).toBeLessThan(0.05);
+    // The outcome is random, but with ~0 chance it is a defeat.
+    sim.empire.attack(lose, 'sol:jupiter:ganymede');
+    days(lose, 120);
+    expect(l.planets['sol:jupiter:ganymede'].owner).toBe('outlaws');
+    expect(l.planets['sol:jupiter:ganymede'].defense).toBeLessThan(def * 1.1);
+  });
+
+  it('barracks train soldiers only up to their capacity', () => {
+    const s = newEmpire();
+    const e = s.empire!;
+    e.money = 1e9;
+    sim.empire.build(s, 'barracks');
+    e.soldiers = 0;
+    days(s, 200);
+    expect(e.soldiers).toBe(20_000);
+  });
+
+  it('round-trips through a save', () => {
+    const s = newEmpire();
+    sim.empire.build(s, 'factory');
+    days(s, 40);
+    const back = sim.deserialize(sim.serialize(s));
+    expect(back.empire).toEqual(s.empire);
+    days(back, 10);
+    expect(back.empire!.day).toBe(50);
+  });
+
+  it('a long game stays sane: progress over years, no runaway numbers', () => {
+    const s = newEmpire('long');
+    const E = sim.empire;
+    const order = ['s-tel1', 's-rkt2', 'e-automation', 'm-training', 's-tel2', 'm-warships', 's-rkt3', 'e-urban', 'e-mining', 'm-armor', 's-tel3', 'e-science', 'm-lasers', 's-rkt4'];
+    for (let d = 0; d < 365 * 3; d++) {
+      sim.advance(s, DAY);
+      const e = s.empire!;
+      const cheapest = E.buildingViews(s).filter((b) => !b.blocked).sort((a, b) => a.cost - b.cost)[0];
+      if (cheapest && e.money > cheapest.cost * 1.2) E.build(s, cheapest.def.id);
+      if (!e.research.active) for (const r of order) if (E.startResearch(s, r).ok) break;
+      for (const v of E.planetViews(s)) {
+        if (v.colonize?.ok) E.colonize(s, v.info.id);
+        if (v.attack?.ok && v.attack.chance > 0.85) E.attack(s, v.info.id);
+      }
+    }
+    const e = s.empire!;
+    expect(Number.isFinite(e.money) && e.money >= 0).toBe(true);
+    expect(e.research.done).toContain('s-rkt3');
+    // Even a perfect player has not left the solar system after three years.
+    expect(e.research.done).not.toContain('s-rkt5');
+    expect(Object.values(e.planets).filter((p) => p.owner === 'player').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('never draws planets of other stars that were not discovered (tracked or not)', () => {
+    for (const seed of ['a', 'x', 'empire-test']) {
+      const s = newEmpire(seed);
+      for (const id of ['barnards-star', 'proxima-centauri', 'epsilon-eridani', 'tau-ceti']) {
+        const sys = sim.system(s, id);
+        expect(sim.empire.knowledge(s, sys.star.id)).toBe(3);
+        for (const b of sys.bodies) expect(sim.empire.knowledge(s, b.id)).toBe(0);
+      }
+    }
+  });
+
+  it('gives every faction its own name', () => {
+    for (const seed of ['a', 'x', 'b', 'c', 'empire-test']) {
+      const names = Object.values(newEmpire(seed).empire!.factions).map((f) => f.name);
+      expect(new Set(names).size).toBe(names.length);
+    }
+  });
+
+  it('rejects incomplete saves and repairs optional parts', () => {
+    const s = newEmpire();
+    const drop = (k: string): string => { const j = JSON.parse(sim.serialize(s)); delete j.empire[k]; return JSON.stringify(j); };
+    expect(() => sim.deserialize(drop('population'))).toThrow(/Invalid save/);
+    expect(() => sim.deserialize(drop('missions'))).toThrow(/Invalid save/);
+    const repaired = sim.deserialize(drop('factions'));
+    expect(Object.keys(repaired.empire!.factions).length).toBe(Object.keys(s.empire!.factions).length);
+    days(repaired, 5);
+    expect(Number.isFinite(repaired.empire!.money)).toBe(true);
+  });
+
+  it('an enemy planet under attack is still shown as an enemy with its strength', () => {
+    const s = newEmpire();
+    const e = s.empire!;
+    e.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    days(s, 120);
+    e.soldiers = 100_000;
+    expect(sim.empire.attack(s, 'sol:jupiter:ganymede').ok).toBe(true);
+    const v = sim.empire.planetView(s, 'sol:jupiter:ganymede')!;
+    expect(v.status).toBe('enemy');
+    expect(v.mission?.kind).toBe('attack');
+  });
+
+  it('reports no soldier training once the barracks are full', () => {
+    const s = newEmpire();
+    s.empire!.money = 1e9;
+    sim.empire.build(s, 'barracks');
+    s.empire!.soldiers = 20_000;
+    expect(sim.empire.economyView(s)!.soldiersPerDay).toBe(0);
+  });
+});
