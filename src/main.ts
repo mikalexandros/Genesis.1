@@ -11,7 +11,30 @@ interface FatalInfo {
   detail?: string;
 }
 
+const GPU_KEY = 'genesis.gpu.v1';
+
+/** Remember the graphics chip GENESIS last ran on, so a later failure screen can name it (useful in bug reports). */
+function rememberGpu(canvas: HTMLCanvasElement): void {
+  try {
+    const gl = canvas.getContext('webgl2');
+    if (!gl) return;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    if (name) localStorage.setItem(GPU_KEY, name.slice(0, 200));
+  } catch { /* no storage or no context: nothing to remember */ }
+}
+
+function knownGpu(): string | null {
+  try {
+    return localStorage.getItem(GPU_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function fatal(info: FatalInfo): void {
+  const gpu = knownGpu();
+  if (gpu) info = { ...info, detail: `${info.detail ?? ''}${info.detail ? ' · ' : ''}GPU: ${gpu}` };
   const el = document.createElement('div');
   el.setAttribute('role', 'alert');
   el.style.cssText =
@@ -144,6 +167,7 @@ function boot(): void {
   watchContextLoss(canvas);
   try {
     const app = new GameApp(canvas, createRenderer);
+    rememberGpu(canvas);
     mountUI(uiRoot, app);
     app.start();
     // Handle for automated tests and debugging.
