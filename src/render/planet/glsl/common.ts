@@ -100,8 +100,12 @@ vec4 gNoiseD(vec3 x, uint s, int period) {
   ivec3 p = ivec3(i);
   ivec3 q = p + 1;
   if (period > 0) {
-    p = ((p % period) + period) % period;
-    q = ((q % period) + period) % period;
+    // Never a literal 0 divisor: Direct3D's shader compiler (ANGLE on Windows) folds the modulo for
+    // gNoiseD(..., 0) even inside this dead branch, fails with "integer divide by zero" and the
+    // browser loses the WebGL context.
+    int m = max(period, 1);
+    p = ((p % m) + m) % m;
+    q = ((q % m) + m) % m;
   }
   vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   vec3 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
