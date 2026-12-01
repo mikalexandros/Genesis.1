@@ -2,7 +2,7 @@
   "name": "genesis-the-infinite-universe",
   "version": "0.1.0",
   "private": true,
-  "description": "GENESIS: The Infinite Universe \u2014 3D civilization & universe simulator",
+  "description": "GENESIS: The Infinite Universe — 3D civilization & universe simulator",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "e2e": "node tools/e2e/smoke.cjs",
     "server": "tsx server/src/main.ts",
-    "typecheck:server": "tsc --noEmit -p server/tsconfig.json"
+    "typecheck:server": "tsc --noEmit -p server/tsconfig.json",
+    "package:offline": "vite build && node tools/package-offline.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
