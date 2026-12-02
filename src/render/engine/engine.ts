@@ -370,7 +370,7 @@ export class Engine implements EngineHost {
     const galaxyInput = input.mode === 'galaxy' && input.galaxy ? input.galaxy() : null;
     if (galaxyInput) {
       if (this.viewMode !== 'galaxy') this.enterGalaxy();
-      this.clock.advance(dt, input.simRate, this.clockLimits(model));
+      this.clock.advance(dt, input.simRate, this.clockLimits(model, input.realTime === true));
       this.galaxy.update(galaxyInput, dt, this.clock.seconds, rig);
       scene.updateSky(dt, this.clock.seconds, this.galaxy.skyFade(), rig, this.galaxy.camera.quaternion);
       this.background.enabled = this.galaxy.skyFade() > 0.002;
@@ -380,7 +380,7 @@ export class Engine implements EngineHost {
     if (this.viewMode === 'galaxy') this.leaveGalaxy();
 
     // Visual clock → ephemeris → camera (which follows this frame's positions, so nothing lags).
-    this.clock.advance(dt, input.simRate, this.clockLimits(model));
+    this.clock.advance(dt, input.simRate, this.clockLimits(model, input.realTime === true));
     model.update(this.clock.orbitYears);
     rig.update(dt);
 
@@ -654,7 +654,7 @@ export class Engine implements EngineHost {
    * Caps for the visual clock. Orbital motion is paced by the fastest orbit that matters to the
    * current view; spin by the focused body's own day.
    */
-  private clockLimits(model: SystemModel): ClockLimits {
+  private clockLimits(model: SystemModel, realTime: boolean): ClockLimits {
     const focus = model.body(this.rig.focusId);
     // System level: the innermost planet sets the pace.
     let orbitCap = model.innermostPeriodYears / FASTEST_ORBIT_SECONDS;
@@ -670,7 +670,7 @@ export class Engine implements EngineHost {
     let ref = focus ?? model.body(this.rig.lastBody);
     if (ref && ref.tidallyLocked && ref.parent) ref = ref.parent;
     const day = ref ? Math.abs(ref.desc.rotation.periodHours) : 0;
-    return { orbitCapYearsPerSec: orbitCap, spinReferenceHours: day > 0 ? day : 24 };
+    return { orbitCapYearsPerSec: orbitCap, spinReferenceHours: day > 0 ? day : 24, realTime };
   }
 
   private pickAt(x: number, y: number): BodyId | null {

@@ -2,9 +2,15 @@
 import { Bar, PanelHeader, Section } from '../common';
 import { empPlanet, empUpgradeTab } from '../ctx';
 import { Icon } from '../icons';
-import type { EmpPlanetView } from '@/sim/empire';
-import { t, tr } from '../i18n';
+import { formatTravel, type EmpPlanetView } from '@/sim/empire';
+import { lang, t, tr } from '../i18n';
+import { trAir } from '../i18n/nlEmpire';
 import { Fig, ResourceList, money, num, openEmpirePanel, openEmpirePlanet, openResearch, openUpgrades, power, useEmpire, type EmpireCtx } from './common';
+
+/** A trip length ("7 months", "1.4 years") in the chosen language. */
+function travelText(days: number): string {
+  return tr(formatTravel(days));
+}
 
 /* ================================================================== Upgrades */
 
@@ -74,6 +80,12 @@ export function ReachCards({ ctx }: { ctx: EmpireCtx }) {
         <small>{t('Reaches {what}.', { what: tr(econ.rocket.reach) })}</small>
         {econ.nextRocket && <small class="gx-emp-next">{t('Next:')} {tr(econ.nextRocket.name)} → {tr(econ.nextRocket.reach)}</small>}
       </div>
+      <div class="gx-emp-reach__card is-wide">
+        <span class="gx-label"><Icon id="shield" size={12} />{t('Survival gear')}</span>
+        <strong>{tr(econ.suits.name)}</strong>
+        <small>{t('Protects against {what}.', { what: tr(econ.suits.protects) })}</small>
+        {econ.nextSuits && <small class="gx-emp-next">{t('Next:')} {tr(econ.nextSuits.name)} → {tr(econ.nextSuits.protects)}</small>}
+      </div>
     </div>
   );
 }
@@ -119,12 +131,13 @@ export function EmpPlanetsPanel({ onClose }: { onClose: () => void }) {
                     <span class={`gx-emp-planet__dot ${STATUS[v.status].cls}`} aria-hidden="true" />
                     <span class="gx-emp-planet__main">
                       <strong>{tr(v.info.name)}</strong>
-                      <small>{tr(v.info.className)}{v.info.systemId === 'sol' && v.status !== 'home' ? ` · ${tr(v.info.distanceText)}` : ''}</small>
+                      <small>{tr(v.info.className)}{v.info.systemId === 'sol' && v.status !== 'home' ? ` · ${tr(v.info.distanceText)}` : ''} · {v.info.env.tempC} °C · <span class={habTone(v.info.env.habitability)}>{t(v.info.env.habitabilityText)}</span></small>
                     </span>
                     <span class="gx-emp-planet__side">
                       <span class={`gx-emp-chip ${STATUS[v.status].cls}`}>{t(STATUS[v.status].label)}</span>
                       {v.mission?.kind === 'attack' && <span class="gx-emp-chip is-enroute">{t('Attacking')}</span>}
                       {!v.reachable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="lock" size={10} />{t('Too far')}</span>}
+                      {v.reachable && !v.survivable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="shield" size={10} />{t('Too dangerous')}</span>}
                     </span>
                     <Icon id="chevron" size={14} />
                   </button>
@@ -156,9 +169,11 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         <dl class="gx-facts">
           <div class="gx-fact"><dt>{t('Distance')}</dt><dd>{tr(i.distanceText)}</dd></div>
           <div class="gx-fact"><dt>{t('Held by')}</dt><dd class={v.status === 'enemy' ? 'gx-neg' : ''}>{tr(v.ownerName)}</dd></div>
-          {v.status !== 'home' && <div class="gx-fact"><dt>{t('Travel time')}</dt><dd>{t('{n} days', { n: v.travelDays })}</dd></div>}
+          {v.status !== 'home' && <div class="gx-fact"><dt>{t('Travel time')}</dt><dd>{travelText(v.travelDays)}</dd></div>}
           {v.status === 'enemy' && <div class="gx-fact"><dt>{t('Enemy strength')}</dt><dd class="gx-neg">{power(v.state.defense)}</dd></div>}
         </dl>
+
+        <EnvironmentBox v={v} ctx={ctx} />
 
         <Section title={t('Resources')} aside={<span class="gx-dim">{t('per day once it is yours')}</span>}>
           {Object.values(i.yields).some((n) => (n ?? 0) > 0) ? <ResourceList need={i.yields} perDay /> : <p class="gx-muted">{t('Nothing worth mining.')}</p>}
@@ -168,7 +183,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
           {v.status === 'home' || v.status === 'owned' ? (
             <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {v.status === 'home' ? t('This is our home world.') : t('This planet is ours.')}</p>
           ) : v.reachable ? (
-            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {t('Yes: our {rocket} gets there in {n} days.', { rocket: tr(ctx.econ.rocket.name), n: v.travelDays })}</p>
+            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {t('Yes: our {rocket} gets there in {time}.', { rocket: tr(ctx.econ.rocket.name), time: travelText(v.travelDays) })}</p>
           ) : (
             <div class="gx-emp-far">
               <p class="gx-warn gx-emp-line"><Icon id="lock" size={13} /> {tr(v.reachNote)}</p>
@@ -179,7 +194,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
 
         {v.mission && (
           <div class="gx-emp-active">
-            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {n} days', { n: v.mission.arriveDay - emp.day })}</strong></div>
+            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {time}', { time: travelText(v.mission.arriveDay - emp.day) })}</strong></div>
             <Bar value={(emp.day - v.mission.departDay) / Math.max(1, v.mission.arriveDay - v.mission.departDay)} tone="grad" tall />
           </div>
         )}
@@ -189,7 +204,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
             <p class="gx-muted">{t("A colony earns money every day and mines this planet's resources.")}</p>
             <div class="gx-emp-cost"><span class="gx-label">{t('Cost')}</span><strong class={emp.money < v.colonize.money ? 'gx-neg' : ''}>{money(v.colonize.money)}</strong><ResourceList need={v.colonize.resources} have={emp.resources} /></div>
             <div class="gx-emp-act">
-              {v.colonize.reason && v.reachable && <span class="gx-emp-why">{tr(v.colonize.reason)}</span>}
+              {v.colonize.reason && v.reachable && v.survivable && <span class="gx-emp-why">{tr(v.colonize.reason)}</span>}
               <button type="button" class="gx-btn is-primary" disabled={!v.colonize.ok} onClick={() => app.empireAct((s) => app.sim.empire.colonize(s, i.id))}><Icon id="rocket" size={14} />{t('Send colony ship')}</button>
             </div>
           </Section>
@@ -198,6 +213,41 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         {v.attack && !v.mission && <AttackBox v={v} ctx={ctx} />}
       </div>
     </>
+  );
+}
+
+function habTone(h: number): string {
+  return h >= 85 ? 'gx-pos' : h >= 60 ? 'gx-warn' : 'gx-neg';
+}
+
+/** Temperature, air, gravity, radiation, habitability and the survival gear the world needs. */
+function EnvironmentBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
+  const e = v.info.env;
+  const ours = v.status === 'home' || v.status === 'owned';
+  return (
+    <Section title={t('Environment')} aside={<span class={habTone(e.habitability)}>{t(e.habitabilityText)}</span>}>
+      <dl class="gx-facts">
+        <div class="gx-fact"><dt>{t('Temperature')}</dt><dd>{e.tempC} °C</dd></div>
+        <div class="gx-fact"><dt>{t('Gravity')}</dt><dd>{e.gravityG.toFixed(2)} g</dd></div>
+        <div class="gx-fact"><dt>{t('Air')}</dt><dd>{lang.value === 'nl' ? trAir(e.atmosphere) : e.atmosphere}{e.pressureBar >= 0.001 && !v.info.giant ? ` · ${e.pressureBar < 10 ? e.pressureBar.toFixed(2) : Math.round(e.pressureBar)} bar` : ''}</dd></div>
+        <div class="gx-fact"><dt>{t('Radiation')}</dt><dd class={e.radiationText === 'Deadly' || e.radiationText === 'Strong' ? 'gx-neg' : ''}>{t(e.radiationText)}</dd></div>
+      </dl>
+      <div class="gx-kv"><span>{t('Habitability')}</span><strong class={habTone(e.habitability)}>{e.habitability} / 100</strong></div>
+      <Bar value={e.habitability / 100} tone={e.habitability >= 85 ? 'pos' : e.habitability >= 60 ? 'warn' : 'neg'} />
+      {e.hazards.length > 0 && (
+        <ul class="gx-emp-hazards">
+          {e.hazards.map((h) => <li key={h.id}><Icon id="disaster" size={12} />{tr(h.text)}</li>)}
+        </ul>
+      )}
+      {!ours && (v.survivable ? (
+        <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {t('Our {gear} protect colonists and soldiers here.', { gear: tr(ctx.econ.suits.name) })}</p>
+      ) : (
+        <div class="gx-emp-far">
+          <p class="gx-warn gx-emp-line"><Icon id="lock" size={13} /> {tr(v.suitNote)}</p>
+          <button type="button" class="gx-btn is-small" onClick={() => openResearch('space')}><Icon id="shield" size={13} />{t('Open suit research')}</button>
+        </div>
+      ))}
+    </Section>
   );
 }
 
@@ -216,7 +266,7 @@ function AttackBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
       <Bar value={a.chance} tone={pct >= 70 ? 'pos' : pct >= 40 ? 'warn' : 'neg'} />
       <p class="gx-muted">{t('The whole army at home goes. Survivors come back after the battle.')}</p>
       <div class="gx-emp-act">
-        {a.reason && v.reachable && <span class="gx-emp-why">{tr(a.reason)}</span>}
+        {a.reason && v.reachable && v.survivable && <span class="gx-emp-why">{tr(a.reason)}</span>}
         {!a.reason && pct < 50 && <span class="gx-emp-why">{t('Risky: build more soldiers or warships first.')}</span>}
         <button type="button" class="gx-btn is-danger" disabled={!a.ok} onClick={() => app.empireAct((s) => app.sim.empire.attack(s, v.info.id))}><Icon id="military" size={14} />{t('Attack')}</button>
       </div>
@@ -256,7 +306,7 @@ export function EmpMilitaryPanel({ onClose }: { onClose: () => void }) {
                 const info = app.sim.empire.planetInfo(state.seed, m.target);
                 return (
                   <li key={m.id}>
-                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? t('Attack on') : t('Colony ship to')} <strong>{tr(info?.name ?? m.target)}</strong></span><strong>{t('{n} days', { n: m.arriveDay - emp.day })}</strong></div>
+                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? t('Attack on') : t('Colony ship to')} <strong>{tr(info?.name ?? m.target)}</strong></span><strong>{travelText(m.arriveDay - emp.day)}</strong></div>
                     <Bar value={(emp.day - m.departDay) / Math.max(1, m.arriveDay - m.departDay)} tone="grad" />
                   </li>
                 );
