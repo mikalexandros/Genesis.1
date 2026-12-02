@@ -5,7 +5,11 @@ import type {
 } from './types';
 
 /** Game days per real second for speed levels 0 (pause) … 4. A year takes at least ~52 s. */
-export const EMPIRE_DAYS_PER_SECOND: readonly number[] = [0, 1, 2, 4, 7];
+/**
+ * Game days per real second for each speed. The slowest is 6 hours per second, so you can watch Earth turn
+ * (one full turn per game day, see render/engine/clock.ts).
+ */
+export const EMPIRE_DAYS_PER_SECOND: readonly number[] = [0, 0.25, 1, 3, 7];
 export const DAYS_PER_YEAR = 365.25;
 
 export const RESOURCE_IDS: readonly EmpResourceId[] = ['metals', 'fuel', 'water', 'helium3', 'rare', 'exotics'];
@@ -97,13 +101,18 @@ export const BUILDING_IDS: readonly EmpBuildingId[] = EMP_BUILDINGS.map((b) => b
 
 /* ------------------------------------------------------------------ rockets and telescopes */
 
+/**
+ * `speed` divides the trip time of a destination's base days (the time its first rocket needs, see SOL_SPECS
+ * and the star planets in model.ts). Real numbers: Apollo took 3 days to the Moon, chemical rockets take about
+ * 7 months to Mars and years to the outer planets; nuclear, fusion and antimatter engines cut that down a lot.
+ */
 export const EMP_ROCKETS: readonly EmpRocketDef[] = [
   { tier: 1, name: 'Mk I chemical rocket', reach: 'the Moon', speed: 1 },
-  { tier: 2, name: 'Mk II heavy rocket', reach: 'Mars and Venus', speed: 1.2 },
-  { tier: 3, name: 'Mk III nuclear rocket', reach: 'Mercury and Jupiter with its moons', speed: 1.5 },
-  { tier: 4, name: 'Mk IV fusion ship', reach: 'Saturn, Titan, Uranus and Neptune', speed: 2 },
-  { tier: 5, name: 'Mk V antimatter starship', reach: 'the nearest stars (up to 6 light years)', speed: 2.5 },
-  { tier: 6, name: 'Mk VI warp ship', reach: 'stars up to 12 light years', speed: 3.5 },
+  { tier: 2, name: 'Mk II heavy rocket', reach: 'Mars and Venus', speed: 1.25 },
+  { tier: 3, name: 'Mk III nuclear rocket', reach: 'Mercury and Jupiter with its moons', speed: 2 },
+  { tier: 4, name: 'Mk IV fusion ship', reach: 'Saturn, Titan, Uranus and Neptune', speed: 5 },
+  { tier: 5, name: 'Mk V antimatter starship', reach: 'the nearest stars (up to 6 light years)', speed: 20 },
+  { tier: 6, name: 'Mk VI warp ship', reach: 'stars up to 12 light years', speed: 400 },
 ];
 
 export const EMP_TELESCOPES: readonly EmpTelescopeDef[] = [
@@ -187,19 +196,19 @@ export interface SolPlanetSpec {
 
 export const SOL_SPECS: Readonly<Record<BodyId, SolPlanetSpec>> = {
   'sol:earth': { scan: 0, rocket: 0, days: 0, yields: { metals: 3, fuel: 2 }, note: 'Our home world.' },
-  'sol:earth:moon': { scan: 0, rocket: 1, days: 6, yields: { helium3: 1.5, metals: 1 }, note: 'Close and easy. Its dust holds Helium-3, the key to nuclear rockets.' },
-  'sol:mars': { scan: 0, rocket: 2, days: 40, yields: { metals: 2, water: 1.5 }, note: 'Iron-rich red desert with frozen water under the surface.' },
-  'sol:venus': { scan: 0, rocket: 2, days: 35, yields: { fuel: 1.5, rare: 0.6 }, note: 'Crushing, poisonous air, but its clouds hold chemicals for fuel.' },
-  'sol:mercury': { scan: 1, rocket: 3, days: 60, yields: { metals: 3, rare: 1.2 }, note: 'A scorched metal world, rich in rare elements.' },
-  'sol:jupiter': { scan: 1, rocket: 3, days: 90, yields: { helium3: 3, fuel: 1 }, note: 'A gas giant. An orbital station can scoop up Helium-3.' },
-  'sol:jupiter:io': { scan: 2, rocket: 3, days: 95, yields: { rare: 1.5, fuel: 0.6 }, note: 'Volcanoes everywhere. Sulfur and rare elements.' },
-  'sol:jupiter:europa': { scan: 2, rocket: 3, days: 95, yields: { water: 3 }, note: 'An ocean of water under a shell of ice.' },
-  'sol:jupiter:ganymede': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 1.5 }, faction: 'outlaws', defense: 30, note: 'The largest moon. An outlaw mining colony has dug in here.' },
-  'sol:jupiter:callisto': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 0.8 }, note: 'An old, cratered ice moon. Quiet and safe.' },
-  'sol:saturn': { scan: 2, rocket: 4, days: 120, yields: { helium3: 4, fuel: 1 }, note: 'The ringed giant. Huge Helium-3 reserves.' },
-  'sol:saturn:titan': { scan: 2, rocket: 4, days: 125, yields: { fuel: 4, water: 1.5 }, faction: 'syndicate', defense: 120, note: 'Lakes of methane: endless fuel. The Titan Syndicate controls it.' },
-  'sol:uranus': { scan: 3, rocket: 4, days: 160, yields: { helium3: 3, water: 2 }, note: 'A cold ice giant tipped on its side.' },
-  'sol:neptune': { scan: 3, rocket: 4, days: 190, yields: { helium3: 3.5, rare: 0.8 }, note: 'The windiest world, at the edge of the solar system.' },
+  'sol:earth:moon': { scan: 0, rocket: 1, days: 3, yields: { helium3: 1.5, metals: 1 }, note: 'Close and easy. Its dust holds Helium-3, the key to nuclear rockets.' },
+  'sol:mars': { scan: 0, rocket: 2, days: 210, yields: { metals: 2, water: 1.5 }, note: 'Iron-rich red desert with frozen water under the surface.' },
+  'sol:venus': { scan: 0, rocket: 2, days: 150, yields: { fuel: 1.5, rare: 0.6 }, note: 'Crushing, poisonous air, but its clouds hold chemicals for fuel.' },
+  'sol:mercury': { scan: 1, rocket: 3, days: 110, yields: { metals: 3, rare: 1.2 }, note: 'A scorched metal world, rich in rare elements.' },
+  'sol:jupiter': { scan: 1, rocket: 3, days: 500, yields: { helium3: 3, fuel: 1 }, note: 'A gas giant. An orbital station can scoop up Helium-3.' },
+  'sol:jupiter:io': { scan: 2, rocket: 3, days: 520, yields: { rare: 1.5, fuel: 0.6 }, note: 'Volcanoes everywhere. Sulfur and rare elements.' },
+  'sol:jupiter:europa': { scan: 2, rocket: 3, days: 520, yields: { water: 3 }, note: 'An ocean of water under a shell of ice.' },
+  'sol:jupiter:ganymede': { scan: 2, rocket: 3, days: 520, yields: { water: 2, metals: 1.5 }, faction: 'outlaws', defense: 30, note: 'The largest moon. An outlaw mining colony has dug in here.' },
+  'sol:jupiter:callisto': { scan: 2, rocket: 3, days: 520, yields: { water: 2, metals: 0.8 }, note: 'An old, cratered ice moon. Quiet and safe.' },
+  'sol:saturn': { scan: 2, rocket: 4, days: 300, yields: { helium3: 4, fuel: 1 }, note: 'The ringed giant. Huge Helium-3 reserves.' },
+  'sol:saturn:titan': { scan: 2, rocket: 4, days: 310, yields: { fuel: 4, water: 1.5 }, faction: 'syndicate', defense: 120, note: 'Lakes of methane: endless fuel. The Titan Syndicate controls it.' },
+  'sol:uranus': { scan: 3, rocket: 4, days: 550, yields: { helium3: 3, water: 2 }, note: 'A cold ice giant tipped on its side.' },
+  'sol:neptune': { scan: 3, rocket: 4, days: 750, yields: { helium3: 3.5, rare: 0.8 }, note: 'The windiest world, at the edge of the solar system.' },
 };
 
 /* ------------------------------------------------------------------ factions */

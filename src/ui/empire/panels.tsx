@@ -2,7 +2,7 @@
 import { Bar, PanelHeader, Section } from '../common';
 import { empPlanet, empResearchTab, empUpgradeTab } from '../ctx';
 import { Icon } from '../icons';
-import type { EmpPlanetView, EmpResearchView } from '@/sim/empire';
+import { formatTravel, type EmpPlanetView, type EmpResearchView } from '@/sim/empire';
 import { Fig, ResourceList, money, num, openEmpirePanel, openEmpirePlanet, openResearch, openUpgrades, power, useEmpire, type EmpireCtx } from './common';
 
 /* ================================================================== Upgrades */
@@ -236,7 +236,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         <dl class="gx-facts">
           <div class="gx-fact"><dt>Distance</dt><dd>{i.distanceText}</dd></div>
           <div class="gx-fact"><dt>Held by</dt><dd class={v.status === 'enemy' ? 'gx-neg' : ''}>{v.ownerName}</dd></div>
-          {v.status !== 'home' && <div class="gx-fact"><dt>Travel time</dt><dd>{v.travelDays} days</dd></div>}
+          {v.status !== 'home' && <div class="gx-fact"><dt>Travel time</dt><dd>{formatTravel(v.travelDays)}</dd></div>}
           {v.status === 'enemy' && <div class="gx-fact"><dt>Enemy strength</dt><dd class="gx-neg">{power(v.state.defense)}</dd></div>}
         </dl>
 
@@ -248,7 +248,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
           {v.status === 'home' || v.status === 'owned' ? (
             <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {v.status === 'home' ? 'This is our home world.' : 'This planet is ours.'}</p>
           ) : v.reachable ? (
-            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> Yes: our {ctx.econ.rocket.name} gets there in {v.travelDays} days.</p>
+            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> Yes: our {ctx.econ.rocket.name} gets there in {formatTravel(v.travelDays)}.</p>
           ) : (
             <div class="gx-emp-far">
               <p class="gx-warn gx-emp-line"><Icon id="lock" size={13} /> {v.reachNote}</p>
@@ -259,7 +259,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
 
         {v.mission && (
           <div class="gx-emp-active">
-            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? 'Colony ship on its way' : 'Army on its way'}</span><strong>arrives in {v.mission.arriveDay - emp.day} days</strong></div>
+            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? 'Colony ship on its way' : 'Army on its way'}</span><strong>arrives in {formatTravel(v.mission.arriveDay - emp.day)}</strong></div>
             <Bar value={(emp.day - v.mission.departDay) / Math.max(1, v.mission.arriveDay - v.mission.departDay)} tone="grad" tall />
           </div>
         )}
@@ -336,7 +336,7 @@ export function EmpMilitaryPanel({ onClose }: { onClose: () => void }) {
                 const info = app.sim.empire.planetInfo(state.seed, m.target);
                 return (
                   <li key={m.id}>
-                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? 'Attack on' : 'Colony ship to'} <strong>{info?.name ?? m.target}</strong></span><strong>{m.arriveDay - emp.day} days</strong></div>
+                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? 'Attack on' : 'Colony ship to'} <strong>{info?.name ?? m.target}</strong></span><strong>{formatTravel(m.arriveDay - emp.day)}</strong></div>
                     <Bar value={(emp.day - m.departDay) / Math.max(1, m.arriveDay - m.departDay)} tone="grad" />
                   </li>
                 );

@@ -11,6 +11,8 @@ export interface ClockLimits {
   orbitCapYearsPerSec: number;
   /** Rotation period (hours, positive) of the body whose spin sets the pace. */
   spinReferenceHours: number;
+  /** Follow simulated time exactly (no caps): one game day = one turn of Earth. */
+  realTime?: boolean;
 }
 
 /** Real seconds one revolution of the pace-setting orbit may take at the very least. */
@@ -44,8 +46,8 @@ export class VisualClock {
       this.spinRate = 0;
       return;
     }
-    const orbitTarget = Math.min(simRate, limits.orbitCapYearsPerSec);
-    const spinTarget = Math.min(simRate * HOURS_PER_YEAR, limits.spinReferenceHours / spinSecondsPerTurn(simRate));
+    const orbitTarget = limits.realTime ? simRate : Math.min(simRate, limits.orbitCapYearsPerSec);
+    const spinTarget = limits.realTime ? simRate * HOURS_PER_YEAR : Math.min(simRate * HOURS_PER_YEAR, limits.spinReferenceHours / spinSecondsPerTurn(simRate));
     // Ease rate changes (resume, focus change) so nothing lurches.
     const k = expStep(dtReal, 0.6);
     this.orbitRate += (orbitTarget - this.orbitRate) * k;

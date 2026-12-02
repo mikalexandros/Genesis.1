@@ -29,6 +29,18 @@ describe('Empire mode', () => {
     expect(sim.clock(s, 0).primary).toBe('1 Jan 2026');
   });
 
+  it('travel takes realistic time and better rockets are faster', () => {
+    const s = newEmpire();
+    const e = s.empire!;
+    e.research.done.push('s-rkt2');
+    const mars = (): number => sim.empire.planetView(s, 'sol:mars')!.travelDays;
+    const slow = mars();
+    expect(slow).toBeGreaterThan(150); // about 7 months with a chemical rocket
+    expect(sim.empire.planetView(s, 'sol:earth:moon')!.travelDays).toBeLessThan(5); // Apollo: 3 days
+    e.research.done.push('s-rkt3', 's-rkt4');
+    expect(mars()).toBeLessThan(slow / 3);
+  });
+
   it('steps whole days independently of the frame size', () => {
     const a = newEmpire('same');
     const b = newEmpire('same');
@@ -104,7 +116,7 @@ describe('Empire mode', () => {
     e.soldiers = 2_000_000;
     expect(sim.empire.attack(win, 'sol:jupiter:ganymede').ok).toBe(true);
     expect(e.soldiers).toBe(0);
-    days(win, 120);
+    days(win, e.missions[0].arriveDay - e.day);
     expect(e.planets['sol:jupiter:ganymede'].owner).toBe('player');
     expect(e.soldiers).toBeGreaterThan(0);
 
@@ -117,7 +129,7 @@ describe('Empire mode', () => {
     expect(sim.empire.planetView(lose, 'sol:jupiter:ganymede')!.attack!.chance).toBeLessThan(0.05);
     // The outcome is random, but with ~0 chance it is a defeat.
     sim.empire.attack(lose, 'sol:jupiter:ganymede');
-    days(lose, 120);
+    days(lose, l.missions[0].arriveDay - l.day);
     expect(l.planets['sol:jupiter:ganymede'].owner).toBe('outlaws');
     expect(l.planets['sol:jupiter:ganymede'].defense).toBeLessThan(def * 1.1);
   });

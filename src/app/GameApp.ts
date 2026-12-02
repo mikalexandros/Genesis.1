@@ -293,6 +293,7 @@ export class GameApp {
     this.renderer.frame({
       dtReal: dt,
       simRate: rate,
+      realTime: !!s.empire,
       age,
       system: sim.system(s, this.viewedSystem.peek()),
       visual: this.visualOf,
