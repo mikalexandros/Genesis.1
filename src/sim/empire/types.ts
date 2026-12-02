@@ -7,6 +7,7 @@
  * planets other factions hold. Everything here is plain JSON stored in `GameState.empire`.
  */
 import type { BodyId, IconId, SystemId } from '../types';
+import type { EmpBodyUse, EmpSiteBuildingDef, EmpSiteBuildingId } from './sites';
 
 export type EmpResourceId = 'metals' | 'water' | 'helium3' | 'fuel' | 'rare' | 'exotics';
 export type EmpBuildingId = 'houses' | 'factory' | 'lab' | 'mine' | 'barracks' | 'shipyard' | 'defense';
@@ -175,6 +176,8 @@ export interface EmpireState {
   /** Fractional production carried between days. */
   carry: { soldiers: number; warships: number };
   planets: Record<BodyId, EmpPlanetState>;
+  /** Buildings on other worlds we hold (see sites.ts): body → building → level. Earth uses `buildings`. */
+  sites: Record<BodyId, Partial<Record<EmpSiteBuildingId, number>>>;
   /** Telescope scanning: days of progress toward the next discovery. */
   scan: number;
   factions: Record<EmpFactionId, EmpFactionState>;
@@ -252,6 +255,27 @@ export interface EmpBuildingView {
   blocked: string | null;
   /** What the current levels give, in words. */
   current: string;
+}
+
+/** One building on another world (sim → UI). */
+export interface EmpSiteBuildingView {
+  def: EmpSiteBuildingDef;
+  level: number;
+  money: number;
+  resources: Partial<EmpResources>;
+  /** Why it cannot be built now (null = it can). */
+  blocked: string | null;
+  /** What the current levels give, in words. */
+  current: string;
+}
+
+/** Buildings of one world (sim → UI). */
+export interface EmpSiteView {
+  body: BodyId;
+  use: EmpBodyUse;
+  /** Why nothing can be built (gas giant, Earth, not ours yet), or null. */
+  note: string | null;
+  buildings: EmpSiteBuildingView[];
 }
 
 export interface EmpResearchView {

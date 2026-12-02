@@ -2,7 +2,7 @@
 import { Bar, PanelHeader, Section } from '../common';
 import { empPlanet, empUpgradeTab } from '../ctx';
 import { Icon } from '../icons';
-import { formatTravel, type EmpPlanetView } from '@/sim/empire';
+import { bodyUse, formatTravel, type EmpBodyUse, type EmpPlanetView } from '@/sim/empire';
 import { lang, t, tr } from '../i18n';
 import { trAir } from '../i18n/nlEmpire';
 import { Fig, ResourceList, money, num, openEmpirePanel, openEmpirePlanet, openResearch, openUpgrades, power, useEmpire, type EmpireCtx } from './common';
@@ -136,6 +136,7 @@ export function EmpPlanetsPanel({ onClose }: { onClose: () => void }) {
                     <span class="gx-emp-planet__side">
                       <span class={`gx-emp-chip ${STATUS[v.status].cls}`}>{t(STATUS[v.status].label)}</span>
                       {v.mission?.kind === 'attack' && <span class="gx-emp-chip is-enroute">{t('Attacking')}</span>}
+                      {bodyUse(v.info) === 'livable' && <span class="gx-emp-chip is-owned" title={t('People can live here')}><Icon id="housing" size={10} />{t('Livable')}</span>}
                       {!v.reachable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="lock" size={10} />{t('Too far')}</span>}
                       {v.reachable && !v.survivable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="shield" size={10} />{t('Too dangerous')}</span>}
                     </span>
@@ -179,6 +180,8 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
           {Object.values(i.yields).some((n) => (n ?? 0) > 0) ? <ResourceList need={i.yields} perDay /> : <p class="gx-muted">{t('Nothing worth mining.')}</p>}
         </Section>
 
+        <SitesBox v={v} ctx={ctx} />
+
         <Section title={t('Can we get there?')}>
           {v.status === 'home' || v.status === 'owned' ? (
             <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {v.status === 'home' ? t('This is our home world.') : t('This planet is ours.')}</p>
@@ -213,6 +216,59 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         {v.attack && !v.mission && <AttackBox v={v} ctx={ctx} />}
       </div>
     </>
+  );
+}
+
+/** What a world is good for, in a few words. */
+const USE_LABEL: Record<EmpBodyUse, { label: string; cls: string; icon: 'home' | 'housing' | 'mining' | 'lock' }> = {
+  home: { label: 'Home world', cls: 'is-home', icon: 'home' },
+  livable: { label: 'People can live here', cls: 'is-owned', icon: 'housing' },
+  resources: { label: 'Only for resources', cls: 'is-free', icon: 'mining' },
+  none: { label: 'No ground to build on', cls: 'is-far', icon: 'lock' },
+};
+
+/** Buildings on this world: build and upgrade them level by level. */
+function SitesBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
+  const { app, state, emp } = ctx;
+  const site = app.sim.empire.siteView(state, v.info.id);
+  if (!site) return null;
+  const use = USE_LABEL[site.use];
+  return (
+    <Section title={t('Buildings')} aside={<span class={`gx-emp-chip ${use.cls}`}><Icon id={use.icon} size={10} />{t(use.label)}</span>}>
+      {site.use === 'home' ? (
+        <p class="gx-muted">{t('Earth is built up in the Upgrades panel.')} <button type="button" class="gx-link" onClick={() => openUpgrades('economy')}>{t('Upgrades')}</button></p>
+      ) : site.use === 'none' ? (
+        <p class="gx-muted">{tr(site.note)}</p>
+      ) : (
+        <>
+          {site.note && <p class="gx-muted">{tr(site.note)}</p>}
+          {site.use === 'resources' && <p class="gx-muted">{t('People cannot live here. You can mine it, research it and defend it.')}</p>}
+          <ul class="gx-ups gx-emp-ups">
+            {site.buildings.map((b) => (
+              <li class="gx-up" key={b.def.id} data-emp-site={b.def.id}>
+                <div class="gx-up__head">
+                  <span class="gx-up__icon"><Icon id={b.def.icon} size={18} /></span>
+                  <div class="gx-up__title"><h3>{tr(b.def.name)}</h3><p>{tr(b.def.effect)}</p></div>
+                  <div class="gx-up__level"><span class="gx-label">{t('Level')}</span><span class="gx-up__lv">{b.level}<small> / {b.def.maxLevel}</small></span></div>
+                </div>
+                {b.level > 0 && <p class="gx-emp-now"><Icon id="check" size={12} />{t('Now:')} {tr(b.current)}</p>}
+                {b.level >= b.def.maxLevel ? (
+                  <p class="gx-up__maxed">{t('Maximum level')}</p>
+                ) : v.status === 'owned' && (
+                  <div class="gx-up__foot">
+                    <dl class="gx-up__costs"><div><dt>{t('Cost')}</dt><dd class={emp.money >= b.money ? '' : 'gx-neg'}>{money(b.money)}</dd></div></dl>
+                    <ResourceList need={b.resources} have={emp.resources} />
+                    <button type="button" class="gx-btn is-primary" disabled={!!b.blocked} title={b.blocked ? tr(b.blocked) : undefined} onClick={() => app.empireDo({ k: 'buildSite', body: v.info.id, id: b.def.id }, true)}>
+                      <Icon id="plus" size={14} />{b.level === 0 ? t('Build') : t('Upgrade')}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Section>
   );
 }
 

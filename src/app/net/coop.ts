@@ -16,6 +16,7 @@ import type { GameEvent, SpeedLevel } from '@/sim/types';
 /** One player action in Empire mode, as data (so a guest can send it to the host). */
 export type EmpireAction =
   | { k: 'build'; id: string }
+  | { k: 'buildSite'; body: string; id: string }
   | { k: 'research'; id: string }
   | { k: 'colonize'; id: string }
   | { k: 'attack'; id: string };

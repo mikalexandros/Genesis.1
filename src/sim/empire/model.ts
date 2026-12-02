@@ -21,6 +21,11 @@ import type {
   EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMission, EmpPlanetInfo, EmpPlanetState,
   EmpPlanetView, EmpResearchView, EmpResourceId, EmpResources, EmpStat, EmpireState,
 } from './types';
+import {
+  EMP_SITE_BUILDINGS, bodyUse, bodyUseNote, hasResources, siteDef, siteDefense, siteIncome, siteLevel, siteMineMult, siteMoneyCost,
+  siteResourceCost, siteXp, SITE, validateSites, type EmpSiteBuildingId,
+} from './sites';
+import type { EmpSiteView } from './types';
 
 export const EARTH: BodyId = 'sol:earth';
 
@@ -228,6 +233,7 @@ export function createEmpire(state: GameState): EmpireState {
     warships: 0,
     carry: { soldiers: 0, warships: 0 },
     planets: {},
+    sites: {},
     scan: 0,
     factions: {},
     missions: [],
@@ -318,14 +324,14 @@ function income(emp: EmpireState): { taxes: number; factories: number; colonies:
   const mult = 1 + stat(emp, 'incomeMult');
   const taxes = emp.population * ECON.taxPerMillion * mult;
   const factories = emp.buildings.factory * ECON.factoryIncome * (1 + stat(emp, 'factoryMult')) * mult;
-  const colonies = colonyCount(emp) * ECON.colonyIncome * (1 + stat(emp, 'colonyIncomeMult')) * mult;
+  const colonies = (colonyCount(emp) * ECON.colonyIncome * (1 + stat(emp, 'colonyIncomeMult')) + siteIncome(emp)) * mult;
   const upkeep = (emp.soldiers / 1000) * ECON.soldierUpkeepPer1000 + emp.warships * ECON.warshipUpkeep
     + emp.missions.reduce((s, m) => s + (m.soldiers / 1000) * ECON.soldierUpkeepPer1000 + m.warships * ECON.warshipUpkeep, 0);
   return { taxes, factories, colonies, upkeep, total: taxes + factories + colonies - upkeep };
 }
 
 function xpPerDay(emp: EmpireState): number {
-  return (ECON.baseXp + emp.buildings.lab * ECON.labXp) * (1 + stat(emp, 'xpMult'));
+  return (ECON.baseXp + emp.buildings.lab * ECON.labXp + siteXp(emp)) * (1 + stat(emp, 'xpMult'));
 }
 
 function resourcesPerDay(seed: string, emp: EmpireState): EmpResources {
@@ -334,7 +340,8 @@ function resourcesPerDay(seed: string, emp: EmpireState): EmpResources {
   for (const id of ownedIds(emp)) {
     const info = planetInfo(seed, id);
     if (!info) continue;
-    for (const r of RESOURCE_IDS) out[r] += (info.yields[r] ?? 0) * mult;
+    const local = siteMineMult(emp, id);
+    for (const r of RESOURCE_IDS) out[r] += (info.yields[r] ?? 0) * mult * local;
   }
   return out;
 }
@@ -617,7 +624,7 @@ function raid(state: GameState, emp: EmpireState, factionId: string, out: GameEv
   const target = pool[Math.floor(nextFloat(state.rng) * pool.length)] ?? EARTH;
   const info = planetInfo(state.seed, target);
   const power = f.raidPower * nextRange(state.rng, 0.75, 1.25);
-  const defense = defensePower(emp);
+  const defense = defensePower(emp) + (target === EARTH ? 0 : siteDefense(emp, target));
   const where = info?.name ?? 'Earth';
   if (defense >= power) {
     emp.stats.raidsRepelled++;
@@ -673,6 +680,78 @@ export function build(state: GameState, id: EmpBuildingId): EmpCommandResult {
   emp.buildings[id]++;
   emit(state, [], { kind: 'upgrade', severity: 'info', icon: def.icon, title: `${def.name} → level ${emp.buildings[id]}`, text: def.effect });
   return { ok: true, message: `${def.name} upgraded to level ${emp.buildings[id]}.` };
+}
+
+/* ------------------------------------------------------------------ buildings on other worlds (see sites.ts) */
+
+function siteBlock(state: GameState, emp: EmpireState, body: BodyId, id: EmpSiteBuildingId): string | null {
+  const def = siteDef(id);
+  const info = planetInfo(state.seed, body);
+  if (!def || !info) return 'Unknown building.';
+  const use = bodyUse(info);
+  const note = bodyUseNote(use);
+  if (note) return note;
+  if (emp.planets[body]?.owner !== 'player') return `${info.name} is not ours yet. Colonize or conquer it first.`;
+  if (def.livableOnly && use !== 'livable') return `People cannot live on ${info.name}. It is only good for resources.`;
+  const lv = siteLevel(emp, body, id);
+  if (lv >= def.maxLevel) return 'Maximum level reached.';
+  if (emp.money < siteMoneyCost(def, lv)) return 'Not enough money.';
+  const miss = missingResources(emp, siteResourceCost(def, lv));
+  if (miss.length) return `Not enough resources: ${miss.join(', ')}.`;
+  return null;
+}
+
+/** Build (or upgrade) a building on another world we hold. */
+export function buildSite(state: GameState, body: BodyId, id: EmpSiteBuildingId): EmpCommandResult {
+  const emp = state.empire;
+  if (!emp) return { ok: false, error: 'Not an Empire game.' };
+  const block = siteBlock(state, emp, body, id);
+  if (block) return { ok: false, error: block };
+  const def = siteDef(id)!;
+  const info = planetInfo(state.seed, body)!;
+  const lv = siteLevel(emp, body, id);
+  const need = siteResourceCost(def, lv);
+  if (!hasResources(emp, need)) return { ok: false, error: 'Not enough resources.' };
+  emp.money -= siteMoneyCost(def, lv);
+  for (const r of RESOURCE_IDS) emp.resources[r] -= need[r] ?? 0;
+  if (!emp.sites) emp.sites = {};
+  const site = (emp.sites[body] ??= {});
+  site[id] = lv + 1;
+  emit(state, [], { kind: 'upgrade', severity: 'info', icon: def.icon, title: `${def.name} on ${info.name} → level ${lv + 1}`, text: def.effect, ref: { bodyId: body } });
+  return { ok: true, message: `${def.name} on ${info.name} upgraded to level ${lv + 1}.` };
+}
+
+function siteCurrent(state: GameState, emp: EmpireState, body: BodyId, id: EmpSiteBuildingId): string {
+  const lv = siteLevel(emp, body, id);
+  const info = planetInfo(state.seed, body);
+  switch (id) {
+    case 'habitat': return `Room for ${lv * SITE.habitatRoom} million people · +${formatUsdBillions(lv * SITE.habitatIncome)}/day`;
+    case 'mine': return `+${Math.round(lv * SITE.mineBonus * 100)} % of ${info?.name ?? 'this world'}'s resources`;
+    case 'lab': return `+${(lv * SITE.labXp).toFixed(1)} XP/day`;
+    case 'defense': return `Defence +${siteDefense(emp, body)}`;
+  }
+  return '';
+}
+
+/** The buildings of one world, for the Planets panel. */
+export function siteView(state: GameState, body: BodyId): EmpSiteView | null {
+  const emp = state.empire;
+  const info = planetInfo(state.seed, body);
+  if (!emp || !info) return null;
+  const use = bodyUse(info);
+  const ours = emp.planets[body]?.owner === 'player';
+  const note = bodyUseNote(use) ?? (ours ? null : 'Colonize or conquer this world to build here.');
+  const defs = EMP_SITE_BUILDINGS.filter((d) => !d.livableOnly || use === 'livable');
+  return {
+    body, use, note,
+    buildings: use === 'none' || use === 'home' ? [] : defs.map((def) => {
+      const lv = siteLevel(emp, body, def.id);
+      return {
+        def, level: lv, money: siteMoneyCost(def, lv), resources: siteResourceCost(def, lv),
+        blocked: siteBlock(state, emp, body, def.id), current: siteCurrent(state, emp, body, def.id),
+      };
+    }),
+  };
 }
 
 function missingResources(emp: EmpireState, need: Partial<EmpResources> | undefined): string[] {
@@ -997,6 +1076,7 @@ export function validateEmpire(emp: unknown, seed: string): void {
     if (!p || typeof p.owner !== 'string' || !fin(p.defense) || !fin(p.discoveredDay)) bad(`planet "${id}" is malformed`);
   }
   if (!e.planets[EARTH]) bad('home world is missing');
+  validateSites(e);
   if (!Array.isArray(e.missions)) bad('missions are missing');
   for (const m of e.missions) {
     if (!m || (m.kind !== 'colonize' && m.kind !== 'attack') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
