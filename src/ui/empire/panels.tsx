@@ -46,7 +46,8 @@ export function EmpUpgradesPanel({ onClose }: { onClose: () => void }) {
                   <p class="gx-up__maxed">{t('Maximum level')}</p>
                 ) : (
                   <div class="gx-up__foot">
-                    <dl class="gx-up__costs"><div><dt>{t('Cost')}</dt><dd class={u.affordable ? '' : 'gx-neg'}>{money(u.cost)}</dd></div></dl>
+                    <dl class="gx-up__costs"><div><dt>{t('Cost')}</dt><dd class={emp.money >= u.cost ? '' : 'gx-neg'}>{money(u.cost)}</dd></div></dl>
+                    <ResourceList need={u.resources} have={emp.resources} />
                     <button type="button" class="gx-btn is-primary" disabled={!!u.blocked} title={u.blocked ? tr(u.blocked) : undefined} onClick={() => app.empireDo({ k: 'build', id: u.def.id }, true)}>
                       <Icon id="plus" size={14} />{u.level === 0 ? t('Build') : t('Upgrade')}
                     </button>
@@ -137,6 +138,7 @@ export function EmpPlanetsPanel({ onClose }: { onClose: () => void }) {
                       <span class={`gx-emp-chip ${STATUS[v.status].cls}`}>{t(STATUS[v.status].label)}</span>
                       {v.mission?.kind === 'attack' && <span class="gx-emp-chip is-enroute">{t('Attacking')}</span>}
                       {bodyUse(v.info) === 'livable' && <span class="gx-emp-chip is-owned" title={t('People can live here')}><Icon id="housing" size={10} />{t('Livable')}</span>}
+                      {v.mining && <span class="gx-emp-chip is-owned"><Icon id="mining" size={10} />{t('Mining')}</span>}
                       {!v.reachable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="lock" size={10} />{t('Too far')}</span>}
                       {v.reachable && !v.survivable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="shield" size={10} />{t('Too dangerous')}</span>}
                     </span>
@@ -176,8 +178,10 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
 
         <EnvironmentBox v={v} ctx={ctx} />
 
-        <Section title={t('Resources')} aside={<span class="gx-dim">{t('per day once it is yours')}</span>}>
-          {Object.values(i.yields).some((n) => (n ?? 0) > 0) ? <ResourceList need={i.yields} perDay /> : <p class="gx-muted">{t('Nothing worth mining.')}</p>}
+        <Section title={t('Resources')} aside={v.surveyed ? <span class="gx-dim">{t('per day when mined')}</span> : undefined}>
+          {!v.surveyed ? (
+            <p class="gx-muted gx-emp-line"><Icon id="eye" size={13} /> {t('Unknown. Send a survey ship to find out what can be mined here.')}</p>
+          ) : Object.values(i.yields).some((n) => (n ?? 0) > 0) ? <ResourceList need={i.yields} perDay /> : <p class="gx-muted">{t('Nothing worth mining.')}</p>}
         </Section>
 
         <SitesBox v={v} ctx={ctx} />
@@ -197,12 +201,38 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
 
         {v.mission && (
           <div class="gx-emp-active">
-            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {time}', { time: travelText(v.mission.arriveDay - emp.day) })}</strong></div>
+            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : v.mission.kind === 'survey' ? t('Survey ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {time}', { time: travelText(v.mission.arriveDay - emp.day) })}</strong></div>
             <Bar value={(emp.day - v.mission.departDay) / Math.max(1, v.mission.arriveDay - v.mission.departDay)} tone="grad" tall />
           </div>
         )}
 
-        {v.colonize && !v.mission && (
+        {v.survey && !v.mission && (
+          <Section title={t('Survey')}>
+            <p class="gx-muted">{t('A robot probe flies there and maps the resources. Then you decide if you want to mine there.')}</p>
+            <div class="gx-emp-cost"><span class="gx-label">{t('Cost')}</span><strong class={emp.money < v.survey.money ? 'gx-neg' : ''}>{money(v.survey.money)}</strong><ResourceList need={v.survey.resources} have={emp.resources} /></div>
+            <div class="gx-emp-act">
+              {v.survey.reason && v.reachable && <span class="gx-emp-why">{tr(v.survey.reason)}</span>}
+              <button type="button" class="gx-btn is-primary" data-emp-survey={i.id} disabled={!v.survey.ok} onClick={() => app.empireDo({ k: 'survey', id: i.id })}><Icon id="satellite" size={14} />{t('Send survey ship')}</button>
+            </div>
+          </Section>
+        )}
+
+        {v.mining && <MiningBox v={v} ctx={ctx} />}
+
+        {v.startMining && (
+          <Section title={t('Mining')}>
+            <p class="gx-muted">{t('Robots dig the resources out. One cargo ship flies them home, back and forth. Nobody has to live there.')}</p>
+            <div class="gx-kv"><span>{t('Cargo ship carries')}</span><strong>{t('{n} per trip', { n: num(ctx.econ.cargoPerTrip) })}</strong></div>
+            <div class="gx-kv"><span>{t('Round trip')}</span><strong>{travelText(v.travelDays * 2)}</strong></div>
+            <div class="gx-emp-cost"><span class="gx-label">{t('Cost')}</span><strong class={emp.money < v.startMining.money ? 'gx-neg' : ''}>{money(v.startMining.money)}</strong><ResourceList need={v.startMining.resources} have={emp.resources} /></div>
+            <div class="gx-emp-act">
+              {v.startMining.reason && v.reachable && <span class="gx-emp-why">{tr(v.startMining.reason)}</span>}
+              <button type="button" class="gx-btn is-primary" data-emp-mine={i.id} disabled={!v.startMining.ok} onClick={() => app.empireDo({ k: 'mine', id: i.id })}><Icon id="mining" size={14} />{t('Start mining')}</button>
+            </div>
+          </Section>
+        )}
+
+        {v.colonize && v.mission?.kind !== 'colonize' && (
           <Section title={i.giant ? t('Build an orbital station') : t('Colonize')}>
             <p class="gx-muted">{t("A colony earns money every day and mines this planet's resources.")}</p>
             <div class="gx-emp-cost"><span class="gx-label">{t('Cost')}</span><strong class={emp.money < v.colonize.money ? 'gx-neg' : ''}>{money(v.colonize.money)}</strong><ResourceList need={v.colonize.resources} have={emp.resources} /></div>
@@ -268,6 +298,28 @@ function SitesBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
           </ul>
         </>
       )}
+    </Section>
+  );
+}
+
+/** A running mining outpost: what it digs, where the cargo ship is, what reaches Earth. */
+function MiningBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
+  const { app } = ctx;
+  const m = v.mining!;
+  const total = (r: Partial<Record<string, number>>): number => Object.values(r).reduce<number>((n, x) => n + (x ?? 0), 0);
+  const perDay = total(m.perDay);
+  return (
+    <Section title={t('Mining')} aside={<span class="gx-pos">{t('Running')}</span>}>
+      <ResourceList need={m.perDay} perDay />
+      <div class="gx-kv"><span>{m.leg === 'out' ? t('Cargo ship flying to {p}', { p: tr(v.info.name) }) : t('Cargo ship flying home with {n} units', { n: num(total(m.cargo)) })}</span><strong>{t('arrives in {time}', { time: travelText(m.daysLeft) })}</strong></div>
+      <Bar value={m.progress} tone="grad" tall />
+      <div class="gx-kv"><span>{t('Carries per trip')}</span><strong>{num(m.capacity)}</strong></div>
+      <div class="gx-kv"><span>{t('Waiting at the mine')}</span><strong>{num(total(m.stock))}</strong></div>
+      <div class="gx-kv"><span>{t('Reaches Earth on average')}</span><strong class={m.deliveredPerDay < perDay * 0.95 ? 'gx-warn' : 'gx-pos'}>{(m.deliveredPerDay < 10 ? m.deliveredPerDay.toFixed(1) : num(m.deliveredPerDay))}{t('/day')}</strong></div>
+      {m.deliveredPerDay < perDay * 0.95 && <p class="gx-muted">{t('The cargo ship cannot carry everything. Better rockets carry more and fly faster.')}</p>}
+      <div class="gx-emp-act">
+        <button type="button" class="gx-btn is-small" onClick={() => app.empireDo({ k: 'stopMine', id: v.info.id })}><Icon id="close" size={13} />{t('Stop mining')}</button>
+      </div>
     </Section>
   );
 }

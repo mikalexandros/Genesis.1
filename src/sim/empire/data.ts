@@ -92,7 +92,40 @@ export const ECON = {
   raidEveryMax: 260,
   /** Days before a newly discovered faction raids for the first time. */
   firstRaidMin: 120,
+  /** Mining outposts produce this share of a planet's full yield (robots, no colony). */
+  outpostYield: 1,
 };
+
+/**
+ * Units of resources one cargo ship carries per trip, by our best rocket tier (index = tier). Bigger rockets carry
+ * more and fly faster, so far-away mines only pay off once the rockets improve.
+ */
+export const CARGO_PER_TRIP: readonly number[] = [0, 25, 60, 150, 400, 1200, 3000];
+
+/** A survey ship (a robot probe): money ($ billions) and fuel by rocket tier. NASA probes cost about $1-5 billion. */
+export function surveyCost(rocketTier: number): { money: number; resources: Partial<EmpResources> } {
+  const t = Math.max(1, rocketTier);
+  return { money: [2, 2, 4, 8, 15, 60, 120][Math.min(t, 6)], resources: { fuel: 5 * t } };
+}
+
+/** A robot mining outpost plus its cargo ship: money ($ billions) and resources by rocket tier. */
+export function miningCost(rocketTier: number): { money: number; resources: Partial<EmpResources> } {
+  const t = Math.max(1, rocketTier);
+  return { money: [30, 30, 60, 120, 200, 500, 900][Math.min(t, 6)], resources: { metals: 15 * t, fuel: 10 * t } };
+}
+
+/**
+ * Resources an upgrade level needs on top of money: the first 8 levels only cost money, then metals, then rare
+ * elements and Helium-3, and the top levels need exotic matter from other stars.
+ */
+export function buildingResources(nextLevel: number): Partial<EmpResources> {
+  const L = nextLevel;
+  if (L <= 8) return {};
+  if (L <= 12) return { metals: 3 * L };
+  if (L <= 16) return { metals: 3 * L, helium3: 4 * (L - 12), rare: 2 * (L - 12) };
+  if (L <= 20) return { rare: 4 * L, helium3: 3 * L };
+  return { rare: 5 * L, helium3: 4 * L, exotics: 3 * (L - 20) };
+}
 
 /* ------------------------------------------------------------------ upgrades (money, $ billions) */
 
@@ -107,7 +140,7 @@ export const EMP_BUILDINGS: readonly EmpBuildingDef[] = [
   { id: 'houses', name: 'Houses', category: 'economy', icon: 'housing', effect: 'Room for 400 million more people. More people pay more taxes.', baseCost: 50, costGrowth: 1.35, maxLevel: 25 },
   { id: 'factory', name: 'Factories', category: 'economy', icon: 'industry', effect: '+$2.5B income per day.', baseCost: 50, costGrowth: 1.32, maxLevel: 25 },
   { id: 'lab', name: 'Research labs', category: 'economy', icon: 'science', effect: '+2 XP per day for research.', baseCost: 60, costGrowth: 1.4, maxLevel: 20 },
-  { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every planet you own.', baseCost: 75, costGrowth: 1.45, maxLevel: 12 },
+  { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every colony and mining outpost.', baseCost: 75, costGrowth: 1.45, maxLevel: 12 },
   { id: 'barracks', name: 'Barracks', category: 'military', icon: 'military', effect: 'Trains 250 soldiers per day, up to 20,000 more soldiers.', baseCost: 50, costGrowth: 1.3, maxLevel: 25 },
   { id: 'shipyard', name: 'Shipyard', category: 'military', icon: 'rocket', effect: 'Builds one warship every 10 days (30 metals each), up to 8 more warships.', baseCost: 200, costGrowth: 1.4, maxLevel: 15, requires: 'm-warships' },
   { id: 'defense', name: 'Planetary defence', category: 'military', icon: 'shield', effect: '+40 defence against raids on Earth and your colonies.', baseCost: 100, costGrowth: 1.35, maxLevel: 20 },

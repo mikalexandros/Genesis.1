@@ -81,7 +81,7 @@ function ResourceBar() {
   return (
     <ul class="gx-emp-resbar gx-glass" aria-label={t('Resources')}>
       {app.sim.empire.resources.map((r) => {
-        const per = econ.resourcesPerDay[r.id];
+        const per = econ.resourcesPerDay[r.id] + econ.miningPerDay[r.id];
         const have = emp.resources[r.id];
         if (have < 0.5 && per <= 0) return null;
         return (

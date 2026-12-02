@@ -13,12 +13,12 @@ import { getSystem, HOME_SYSTEM_ID } from '../universe';
 import { NEARBY_STARS } from '../universe/stars';
 import { PLANET_CLASSES } from '../planetary/catalogs';
 import {
-  ALIEN_FACTION_NAMES, BUILDING_IDS, DAYS_PER_YEAR, ECON, EMPIRE_DAYS_PER_SECOND, EMP_BUILDINGS, EMP_RESEARCH, EMP_ROCKETS,
+  ALIEN_FACTION_NAMES, BUILDING_IDS, CARGO_PER_TRIP, DAYS_PER_YEAR, buildingResources, miningCost, surveyCost, ECON, EMPIRE_DAYS_PER_SECOND, EMP_BUILDINGS, EMP_RESEARCH, EMP_ROCKETS,
   EMP_STAR_LIMIT_LY, EMP_SUITS, EMP_TELESCOPES, ENV, RESOURCE_IDS, SOL_FACTIONS, SOL_SPECS, START, emptyResources, findResearch,
   researchForRocket, researchForSuits, researchForTelescope, resourceName, starTier,
 } from './data';
 import type {
-  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMission, EmpPlanetInfo, EmpPlanetState,
+  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMining, EmpMiningView, EmpMission, EmpPlanetInfo, EmpPlanetState,
   EmpPlanetView, EmpResearchView, EmpResourceId, EmpResources, EmpStat, EmpireState,
 } from './types';
 import {
@@ -247,6 +247,7 @@ export function createEmpire(state: GameState): EmpireState {
   }
   emp.planets[EARTH].owner = 'player';
   emp.planets[EARTH].ownedDay = 0;
+  emp.planets[EARTH].surveyed = true;
   return emp;
 }
 
@@ -334,9 +335,14 @@ function xpPerDay(emp: EmpireState): number {
   return (ECON.baseXp + emp.buildings.lab * ECON.labXp + siteXp(emp)) * (1 + stat(emp, 'xpMult'));
 }
 
+/** Mines (upgrade) and Deep mining (research) multiply what every colony and mining outpost digs up. */
+function mineMult(emp: EmpireState): number {
+  return (1 + emp.buildings.mine * ECON.mineBonus) * (1 + stat(emp, 'mineMult'));
+}
+
 function resourcesPerDay(seed: string, emp: EmpireState): EmpResources {
   const out = emptyResources();
-  const mult = (1 + emp.buildings.mine * ECON.mineBonus) * (1 + stat(emp, 'mineMult'));
+  const mult = mineMult(emp);
   for (const id of ownedIds(emp)) {
     const info = planetInfo(seed, id);
     if (!info) continue;
@@ -350,6 +356,97 @@ function travelDays(emp: EmpireState, info: EmpPlanetInfo): number {
   const need = EMP_ROCKETS.find((r) => r.tier === info.rocketTier) ?? EMP_ROCKETS[0];
   const have = EMP_ROCKETS.find((r) => r.tier === stat(emp, 'rocket')) ?? EMP_ROCKETS[0];
   return Math.max(1, Math.round(info.baseTravelDays * (need.speed / Math.max(need.speed, have.speed))));
+}
+
+/* ================================================================== mining outposts */
+
+/** Units one cargo ship carries per trip with our best rocket. */
+export function cargoCapacity(emp: EmpireState): number {
+  return CARGO_PER_TRIP[Math.min(stat(emp, 'rocket'), CARGO_PER_TRIP.length - 1)] ?? CARGO_PER_TRIP[1];
+}
+
+function sumRes(r: Partial<EmpResources>): number {
+  return RESOURCE_IDS.reduce((n, id) => n + (r[id] ?? 0), 0);
+}
+
+/** Mined per day at an outpost. */
+function outpostPerDay(emp: EmpireState, info: EmpPlanetInfo): Partial<EmpResources> {
+  const mult = mineMult(emp) * ECON.outpostYield;
+  const out: Partial<EmpResources> = {};
+  for (const r of RESOURCE_IDS) if ((info.yields[r] ?? 0) > 0) out[r] = (info.yields[r] ?? 0) * mult;
+  return out;
+}
+
+/** Average share of an outpost's output the cargo ship can bring home (0..1). */
+function shipShare(emp: EmpireState, info: EmpPlanetInfo): { share: number; roundTrip: number; perDay: number } {
+  const perDay = sumRes(outpostPerDay(emp, info));
+  const roundTrip = 2 * travelDays(emp, info);
+  const canCarry = cargoCapacity(emp) / Math.max(1, roundTrip);
+  return { share: perDay > 0 ? Math.min(1, canCarry / perDay) : 0, roundTrip, perDay };
+}
+
+function miningPerDay(seed: string, emp: EmpireState): EmpResources {
+  const out = emptyResources();
+  for (const [id, p] of Object.entries(emp.planets)) {
+    if (!p.mining) continue;
+    const info = planetInfo(seed, id);
+    if (!info) continue;
+    const { share } = shipShare(emp, info);
+    const y = outpostPerDay(emp, info);
+    for (const r of RESOURCE_IDS) out[r] += (y[r] ?? 0) * share;
+  }
+  return out;
+}
+
+/** One day of every mining outpost: dig, and move the cargo ship along. */
+function stepMining(state: GameState, emp: EmpireState, out: GameEvent[]): void {
+  const cap = cargoCapacity(emp);
+  for (const [id, p] of Object.entries(emp.planets)) {
+    const m = p.mining;
+    if (!m) continue;
+    const info = planetInfo(state.seed, id);
+    if (!info) { delete p.mining; continue; }
+    if (p.owner !== 'none') {
+      // It became a colony (which mines by itself) or was taken: bring home what is left.
+      for (const r of RESOURCE_IDS) emp.resources[r] += m.stock[r] + m.cargo[r];
+      delete p.mining;
+      continue;
+    }
+    const y = outpostPerDay(emp, info);
+    for (const r of RESOURCE_IDS) m.stock[r] += y[r] ?? 0;
+    if (emp.day < m.legEnd) continue;
+    if (m.leg === 'out') {
+      // Arrived at the outpost: load as much as fits, every resource in proportion.
+      const total = sumRes(m.stock);
+      const k = total <= cap ? 1 : cap / total;
+      for (const r of RESOURCE_IDS) {
+        const take = m.stock[r] * k;
+        m.cargo[r] += take;
+        m.stock[r] -= take;
+      }
+      m.leg = 'back';
+    } else {
+      // Home: unload.
+      const brought = { ...m.cargo };
+      for (const r of RESOURCE_IDS) emp.resources[r] += m.cargo[r];
+      m.cargo = emptyResources();
+      m.trips++;
+      m.leg = 'out';
+      if (m.trips === 1) {
+        ev(state, out, {
+          kind: 'economy', severity: 'notable', icon: 'mining', title: `First cargo from ${info.name}`,
+          text: `The cargo ship brought home ${yieldTotal(brought) || 'nothing yet'}.`,
+          consequences: [`It carries at most ${Math.round(cap)} units per trip. Better rockets carry more and fly faster.`], ref: { bodyId: id },
+        });
+      }
+    }
+    m.legStart = emp.day;
+    m.legEnd = emp.day + travelDays(emp, info);
+  }
+}
+
+function yieldTotal(r: Partial<EmpResources>): string {
+  return RESOURCE_IDS.filter((id) => (r[id] ?? 0) >= 0.5).map((id) => `${Math.round(r[id] ?? 0)} ${resourceName(id)}`).join(', ');
 }
 
 /** A trip length in words: "3 days", "7 months", "2.5 years". */
@@ -486,8 +583,12 @@ export function stepDay(state: GameState, emp: EmpireState, out: GameEvent[]): v
     if (emp.day < m.arriveDay) continue;
     emp.missions = emp.missions.filter((x) => x.id !== m.id);
     if (m.kind === 'colonize') arriveColony(state, emp, m, out);
+    else if (m.kind === 'survey') arriveSurvey(state, emp, m, out);
     else battle(state, emp, m, out);
   }
+
+  // Mining outposts and their cargo ships.
+  stepMining(state, emp, out);
 
   // Enemies grow and raid.
   for (const p of Object.values(emp.planets)) if (p.owner !== 'player' && p.owner !== 'none') p.defense *= 1 + ECON.enemyGrowth;
@@ -519,7 +620,7 @@ function discover(state: GameState, emp: EmpireState, p: EmpPlanetInfo, out: Gam
   emp.xp += ECON.discoveryXp;
   const f = p.faction ? emp.factions[p.faction] : undefined;
   const firstOfSystem = !Object.keys(emp.planets).some((id) => id !== p.id && planetInfo(state.seed, id)?.systemId === p.systemId);
-  const cons = [`Resources: ${yieldText(p.yields) || 'none worth mining'}.`];
+  const cons = ['Resources: unknown. Send a survey ship to find out what can be mined there.'];
   const rocket = stat(emp, 'rocket');
   cons.unshift(`${p.env.tempC} °C · ${p.env.gravityG} g · air: ${p.env.atmosphere.toLowerCase()} · habitability ${p.env.habitability}/100 (${p.env.habitabilityText.toLowerCase()}).`);
   if (p.rocketTier > rocket) cons.push(`Too far for our rockets: needs the ${EMP_ROCKETS.find((r) => r.tier === p.rocketTier)?.name}.`);
@@ -547,6 +648,7 @@ function arriveColony(state: GameState, emp: EmpireState, m: EmpMission, out: Ga
   }
   p.owner = 'player';
   p.ownedDay = emp.day;
+  p.surveyed = true;
   emp.stats.colonized++;
   emp.xp += ECON.colonyXp;
   ev(state, out, {
@@ -554,6 +656,22 @@ function arriveColony(state: GameState, emp: EmpireState, m: EmpMission, out: Ga
     text: `${info.giant ? 'An orbital station' : 'A colony'} on ${info.name} is up and running.`,
     consequences: [`+${formatUsdBillions(ECON.colonyIncome)}/day income.`, `Mines: ${yieldText(info.yields) || 'nothing'}.`, `+${ECON.colonyXp} XP.`],
     ref: { bodyId: m.target },
+  });
+}
+
+function arriveSurvey(state: GameState, emp: EmpireState, m: EmpMission, out: GameEvent[]): void {
+  const p = emp.planets[m.target];
+  const info = planetInfo(state.seed, m.target);
+  if (!p || !info) return;
+  p.surveyed = true;
+  emp.xp += ECON.discoveryXp;
+  const has = Object.values(info.yields).some((n) => (n ?? 0) > 0);
+  const cons = [`Resources: ${yieldText(info.yields) || 'none worth mining'}.`];
+  if (has && p.owner === 'none') cons.push(`Start a mining outpost there: Planets → ${info.name} → Start mining.`);
+  ev(state, out, {
+    kind: 'discovery', severity: 'notable', icon: 'mining', title: `Survey of ${info.name} complete`,
+    text: has ? `Our survey ship mapped what ${info.name} holds.` : `${info.name} holds nothing worth mining.`,
+    consequences: cons, ref: { bodyId: m.target },
   });
 }
 
@@ -585,7 +703,7 @@ function battle(state: GameState, emp: EmpireState, m: EmpMission, out: GameEven
     const soldiers = Math.round(m.soldiers * (1 - lossShare));
     const warships = Math.round(m.warships * (1 - lossShare));
     emp.soldiers += soldiers; emp.warships += warships;
-    p.owner = 'player'; p.ownedDay = emp.day; p.defense = 0;
+    p.owner = 'player'; p.ownedDay = emp.day; p.defense = 0; p.surveyed = true;
     emp.stats.conquered++;
     const loot = Math.round(theirs * 0.4);
     const xp = Math.round(20 + theirs / 4);
@@ -667,6 +785,8 @@ function buildingBlock(emp: EmpireState, id: EmpBuildingId): string | null {
   if (def.requires && !emp.research.done.includes(def.requires)) return `Research “${findResearch(def.requires)?.name}” first.`;
   if (emp.buildings[id] >= def.maxLevel) return 'Maximum level reached.';
   if (emp.money < costOf(emp, id)) return 'Not enough money.';
+  const res = missingResources(emp, buildingResources(emp.buildings[id] + 1));
+  if (res.length) return `Missing resources: ${res.join(', ')}.`;
   return null;
 }
 
@@ -677,6 +797,8 @@ export function build(state: GameState, id: EmpBuildingId): EmpCommandResult {
   if (block) return { ok: false, error: block };
   const def = EMP_BUILDINGS.find((b) => b.id === id)!;
   emp.money -= costOf(emp, id);
+  const need = buildingResources(emp.buildings[id] + 1);
+  for (const r of RESOURCE_IDS) emp.resources[r] -= need[r] ?? 0;
   emp.buildings[id]++;
   emit(state, [], { kind: 'upgrade', severity: 'info', icon: def.icon, title: `${def.name} → level ${emp.buildings[id]}`, text: def.effect });
   return { ok: true, message: `${def.name} upgraded to level ${emp.buildings[id]}.` };
@@ -827,7 +949,7 @@ function colonizeBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
   if (!p) return 'Not discovered yet.';
   if (p.owner === 'player') return 'Already yours.';
   if (p.owner !== 'none') return 'Held by an enemy: attack it instead.';
-  if (emp.missions.some((m) => m.target === info.id)) return 'A ship is already on its way.';
+  if (emp.missions.some((m) => m.target === info.id && m.kind === 'colonize')) return 'A ship is already on its way.';
   const reach = reachNote(emp, info);
   if (reach) return reach;
   const suits = suitNote(emp, info);
@@ -853,6 +975,82 @@ export function colonize(state: GameState, id: BodyId): EmpCommandResult {
   emp.missions.push({ id: emp.nextMissionId++, kind: 'colonize', target: id, departDay: emp.day, arriveDay: emp.day + days, soldiers: 0, warships: 0 });
   emit(state, [], { kind: 'space', severity: 'info', icon: 'rocket', title: `Colony ship launched to ${info.name}`, text: `Arrives in ${formatTravel(days)}.`, ref: { bodyId: id } });
   return { ok: true, message: `Colony ship launched to ${info.name}. It arrives in ${formatTravel(days)}.` };
+}
+
+function surveyBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
+  const p = emp.planets[info.id];
+  if (!p) return 'Not discovered yet.';
+  if (p.surveyed) return 'Already surveyed.';
+  if (emp.missions.some((m) => m.target === info.id && m.kind === 'survey')) return 'A survey ship is already on its way.';
+  const reach = reachNote(emp, info);
+  if (reach) return reach;
+  const cost = surveyCost(info.rocketTier);
+  if (emp.money < cost.money) return 'Not enough money.';
+  const res = missingResources(emp, cost.resources);
+  if (res.length) return `Missing: ${res.join(', ')}.`;
+  return null;
+}
+
+/** Send a robot survey ship: on arrival the planet's resources become known. */
+export function survey(state: GameState, id: BodyId): EmpCommandResult {
+  const emp = state.empire;
+  if (!emp) return { ok: false, error: 'Not an Empire game.' };
+  const info = planetInfo(state.seed, id);
+  if (!info) return { ok: false, error: 'Unknown planet.' };
+  const block = surveyBlock(emp, info);
+  if (block) return { ok: false, error: block };
+  const cost = surveyCost(info.rocketTier);
+  emp.money -= cost.money;
+  for (const r of RESOURCE_IDS) emp.resources[r] -= cost.resources[r] ?? 0;
+  const days = travelDays(emp, info);
+  emp.missions.push({ id: emp.nextMissionId++, kind: 'survey', target: id, departDay: emp.day, arriveDay: emp.day + days, soldiers: 0, warships: 0 });
+  emit(state, [], { kind: 'space', severity: 'info', icon: 'satellite', title: `Survey ship launched to ${info.name}`, text: `Arrives in ${formatTravel(days)}.`, ref: { bodyId: id } });
+  return { ok: true, message: `Survey ship launched to ${info.name}. It arrives in ${formatTravel(days)}.` };
+}
+
+function miningBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
+  const p = emp.planets[info.id];
+  if (!p) return 'Not discovered yet.';
+  if (!p.surveyed) return 'Send a survey ship first to see what is there.';
+  if (p.owner === 'player') return 'Our colony already mines it.';
+  if (p.owner !== 'none') return 'Held by an enemy: attack it instead.';
+  if (p.mining) return 'Already mining here.';
+  if (!Object.values(info.yields).some((n) => (n ?? 0) > 0)) return 'Nothing worth mining here.';
+  const reach = reachNote(emp, info);
+  if (reach) return reach;
+  const cost = miningCost(info.rocketTier);
+  if (emp.money < cost.money) return 'Not enough money.';
+  const res = missingResources(emp, cost.resources);
+  if (res.length) return `Missing: ${res.join(', ')}.`;
+  return null;
+}
+
+/** Build a robot mining outpost (no colonists needed) with one cargo ship that flies the resources home. */
+export function startMining(state: GameState, id: BodyId): EmpCommandResult {
+  const emp = state.empire;
+  if (!emp) return { ok: false, error: 'Not an Empire game.' };
+  const info = planetInfo(state.seed, id);
+  if (!info) return { ok: false, error: 'Unknown planet.' };
+  const block = miningBlock(emp, info);
+  if (block) return { ok: false, error: block };
+  const cost = miningCost(info.rocketTier);
+  emp.money -= cost.money;
+  for (const r of RESOURCE_IDS) emp.resources[r] -= cost.resources[r] ?? 0;
+  const days = travelDays(emp, info);
+  const m: EmpMining = { startedDay: emp.day, stock: emptyResources(), cargo: emptyResources(), leg: 'out', legStart: emp.day, legEnd: emp.day + days, trips: 0 };
+  emp.planets[id].mining = m;
+  emit(state, [], { kind: 'economy', severity: 'info', icon: 'mining', title: `Mining started on ${info.name}`, text: `The cargo ship flies back and forth: ${formatTravel(days)} each way, at most ${Math.round(cargoCapacity(emp))} units per trip.`, ref: { bodyId: id } });
+  return { ok: true, message: `Mining started on ${info.name}. The first cargo arrives in ${formatTravel(days * 2)}.` };
+}
+
+/** Close a mining outpost (what is still there is lost). */
+export function stopMining(state: GameState, id: BodyId): EmpCommandResult {
+  const emp = state.empire;
+  if (!emp) return { ok: false, error: 'Not an Empire game.' };
+  const p = emp.planets[id];
+  if (!p?.mining) return { ok: false, error: 'No mining here.' };
+  delete p.mining;
+  return { ok: true, message: 'Mining stopped.' };
 }
 
 function attackBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
@@ -897,6 +1095,7 @@ export function economyView(state: GameState): EmpEconomyView | null {
   return {
     incomePerDay: inc.total, taxes: inc.taxes, factories: inc.factories, colonies: inc.colonies, upkeep: inc.upkeep,
     xpPerDay: xpPerDay(emp), populationCap: populationCap(emp), resourcesPerDay: resourcesPerDay(state.seed, emp),
+    miningPerDay: miningPerDay(state.seed, emp), mines: Object.values(emp.planets).filter((p) => p.mining).length, cargoPerTrip: cargoCapacity(emp),
     soldiersPerDay: emp.money > 0 ? Math.max(0, Math.min(emp.buildings.barracks * ECON.soldiersPerBarracks, soldierCap(emp) - totalSoldiers(emp))) : 0,
     warshipsPerDay: stat(emp, 'shipyard') > 0 && emp.money > 0 && totalWarships(emp) < warshipCap(emp) && emp.resources.metals >= ECON.warshipMetals ? emp.buildings.shipyard * ECON.warshipsPerShipyard : 0,
     soldierCap: soldierCap(emp),
@@ -922,7 +1121,8 @@ export function buildingViews(state: GameState): EmpBuildingView[] {
     const level = emp.buildings[def.id];
     const cost = costOf(emp, def.id);
     const block = buildingBlock(emp, def.id);
-    return { def, level, cost, affordable: emp.money >= cost, blocked: block, current: currentText(state, emp, def.id) };
+    const resources = level < def.maxLevel ? buildingResources(level + 1) : {};
+    return { def, level, cost, resources, affordable: emp.money >= cost && !missingResources(emp, resources).length, blocked: block, current: currentText(state, emp, def.id) };
   });
 }
 
@@ -965,8 +1165,9 @@ export function planetView(state: GameState, id: BodyId): EmpPlanetView | null {
   const info = planetInfo(state.seed, id);
   const p = emp.planets[id];
   if (!info || !p) return null;
-  const mission = emp.missions.find((m) => m.target === id) ?? null;
-  const status = id === EARTH ? 'home' : p.owner === 'player' ? 'owned' : p.owner !== 'none' ? 'enemy' : mission ? 'enroute' : 'free';
+  // A colony ship or army matters more than a survey probe.
+  const mission = emp.missions.find((m) => m.target === id && m.kind !== 'survey') ?? emp.missions.find((m) => m.target === id) ?? null;
+  const status = id === EARTH ? 'home' : p.owner === 'player' ? 'owned' : p.owner !== 'none' ? 'enemy' : mission?.kind === 'colonize' ? 'enroute' : 'free';
   const faction = p.owner !== 'player' && p.owner !== 'none' ? emp.factions[p.owner] : undefined;
   const reach = reachNote(emp, info);
   let colonizeV: EmpPlanetView['colonize'] = null;
@@ -980,8 +1181,31 @@ export function planetView(state: GameState, id: BodyId): EmpPlanetView | null {
     const block = attackBlock(emp, info);
     attackV = { ourPower: ours, theirPower: p.defense, chance: winChance(ours, p.defense), ok: block === null, reason: block };
   }
+  let surveyV: EmpPlanetView['survey'] = null;
+  if (!p.surveyed) {
+    const cost = surveyCost(info.rocketTier);
+    const block = surveyBlock(emp, info);
+    surveyV = { money: cost.money, resources: cost.resources, ok: block === null, reason: block };
+  }
+  let miningStart: EmpPlanetView['startMining'] = null;
+  if (p.surveyed && p.owner === 'none' && !p.mining && Object.values(info.yields).some((n) => (n ?? 0) > 0)) {
+    const cost = miningCost(info.rocketTier);
+    const block = miningBlock(emp, info);
+    miningStart = { money: cost.money, resources: cost.resources, ok: block === null, reason: block };
+  }
+  let miningV: EmpMiningView | null = null;
+  if (p.mining) {
+    const m = p.mining;
+    const sh = shipShare(emp, info);
+    miningV = {
+      perDay: outpostPerDay(emp, info), stock: m.stock, cargo: m.cargo, capacity: cargoCapacity(emp), leg: m.leg,
+      progress: Math.max(0, Math.min(1, (emp.day - m.legStart) / Math.max(1, m.legEnd - m.legStart))),
+      daysLeft: Math.max(0, m.legEnd - emp.day), roundTripDays: sh.roundTrip, deliveredPerDay: sh.perDay * sh.share, trips: m.trips,
+    };
+  }
   return {
     info, state: p, status,
+    surveyed: !!p.surveyed, survey: surveyV, startMining: miningStart, mining: miningV,
     ownerName: id === EARTH ? 'Home world' : p.owner === 'player' ? 'Yours' : faction ? faction.name : 'Nobody',
     reachable: reach === null, reachNote: reach, travelDays: travelDays(emp, info),
     survivable: suitNote(emp, info) === null, suitNote: suitNote(emp, info),
@@ -1030,7 +1254,9 @@ export function goal(state: GameState): EmpGoal | null {
   if (emp.buildings.factory === 0) return { title: 'Build a factory', text: 'Factories earn money every day. Open Upgrades and buy one.', panel: 'upgrades' };
   if (!emp.research.done.length && !emp.research.active) return { title: 'Build a telescope', text: 'Only the Moon can be seen with the naked eye. Research the Observatory telescope to find Mars and Venus.', panel: 'research' };
   const moon = emp.planets['sol:earth:moon'];
-  if (moon && moon.owner === 'none' && !emp.missions.some((m) => m.target === 'sol:earth:moon')) return { title: 'Colonize the Moon', text: 'Our rockets can reach the Moon. It gives Helium-3. Open Planets → Moon → Colonize.', panel: 'planets', planet: 'sol:earth:moon' };
+  const moonBusy = emp.missions.some((m) => m.target === 'sol:earth:moon');
+  if (moon && !moon.surveyed && !moonBusy) return { title: 'Survey the Moon', text: 'Send a survey ship to see which resources the Moon holds. Open Planets → Moon → Send survey ship.', panel: 'planets', planet: 'sol:earth:moon' };
+  if (moon && moon.surveyed && moon.owner === 'none' && !moon.mining && !moonBusy) return { title: 'Mine the Moon', text: 'The Moon holds Helium-3, needed for the nuclear rocket. Open Planets → Moon → Start mining.', panel: 'planets', planet: 'sol:earth:moon' };
   if (emp.buildings.lab === 0) return { title: 'Build a research lab', text: 'Labs give more XP, so research goes faster.', panel: 'upgrades' };
   if (!done('s-tel0')) return { title: 'Build a telescope', text: 'Research the Observatory telescope to find Mars and Venus. Research → Space.', panel: 'research' };
   if (!done('s-rkt2')) return { title: 'Research the Mk II rocket', text: 'It reaches Mars and Venus. Research → Space.', panel: 'research' };
@@ -1046,6 +1272,8 @@ export function goal(state: GameState): EmpGoal | null {
   if (enemy) return { title: `Conquer ${enemy.info.name}`, text: `Held by ${enemy.ownerName} (strength ${Math.round(enemy.state.defense)}). Build up your army, then attack.`, panel: 'planets', planet: enemy.info.id };
   const free = planetViews(state).find((v) => v.status === 'free' && v.reachable && v.survivable);
   if (!enemy && !free && blocked && nextSuits && !done(nextSuits.id)) return { title: `Research ${nextSuits.name}`, text: `${blocked.info.name} is in reach, but too dangerous for our people. ${nextSuits.description}`, panel: 'research' };
+  const unknown = planetViews(state).find((v) => v.survey?.ok && !v.mission);
+  if (unknown) return { title: `Survey ${unknown.info.name}`, text: 'Send a survey ship to see which resources it holds. Then decide if you want to mine there.', panel: 'planets', planet: unknown.info.id };
   if (free) return { title: `Colonize ${free.info.name}`, text: 'More colonies mean more money and resources.', panel: 'planets', planet: free.info.id };
   const nextRocket = researchForRocket(stat(emp, 'rocket') + 1);
   if (nextRocket && !done(nextRocket.id)) return { title: `Research ${nextRocket.name}`, text: nextRocket.description, panel: 'research' };
@@ -1077,9 +1305,20 @@ export function validateEmpire(emp: unknown, seed: string): void {
   }
   if (!e.planets[EARTH]) bad('home world is missing');
   validateSites(e);
+  e.planets[EARTH].surveyed = true;
+  for (const p of Object.values(e.planets)) {
+    // Older saves: worlds we hold were surveyed by being there.
+    if (p.owner === 'player') p.surveyed = true;
+    const m = p.mining;
+    if (m && (typeof m !== 'object' || (m.leg !== 'out' && m.leg !== 'back') || !fin(m.legStart) || !fin(m.legEnd) || !fin(m.startedDay) || !m.stock || !m.cargo)) delete p.mining;
+    else if (m) {
+      for (const r of RESOURCE_IDS) { if (!fin(m.stock[r])) m.stock[r] = 0; if (!fin(m.cargo[r])) m.cargo[r] = 0; }
+      if (!fin(m.trips)) m.trips = 0;
+    }
+  }
   if (!Array.isArray(e.missions)) bad('missions are missing');
   for (const m of e.missions) {
-    if (!m || (m.kind !== 'colonize' && m.kind !== 'attack') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
+    if (!m || (m.kind !== 'colonize' && m.kind !== 'attack' && m.kind !== 'survey') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
   }
   if (!fin(e.nextMissionId)) e.nextMissionId = e.missions.reduce((n, m) => Math.max(n, m.id + 1), 1);
   if (!e.carry || !fin(e.carry.soldiers) || !fin(e.carry.warships)) e.carry = { soldiers: 0, warships: 0 };

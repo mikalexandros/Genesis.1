@@ -215,6 +215,8 @@ describe('Empire mode', () => {
       if (!e.research.active) for (const r of order) if (E.startResearch(s, r).ok) break;
       for (const v of E.planetViews(s)) {
         if (v.colonize?.ok) E.colonize(s, v.info.id);
+        else if (v.survey?.ok) E.survey(s, v.info.id);
+        else if (v.startMining?.ok) E.startMining(s, v.info.id);
         if (v.attack?.ok && v.attack.chance > 0.85) E.attack(s, v.info.id);
       }
     }
@@ -273,5 +275,81 @@ describe('Empire mode', () => {
     sim.empire.build(s, 'barracks');
     s.empire!.soldiers = 20_000;
     expect(sim.empire.economyView(s)!.soldiersPerDay).toBe(0);
+  });
+
+  it('resources are unknown until a survey ship gets there; then you choose to mine', () => {
+    const s = newEmpire();
+    const E = sim.empire;
+    const moon = 'sol:earth:moon';
+    let v = E.planetView(s, moon)!;
+    expect(v.surveyed).toBe(false);
+    expect(v.startMining).toBeNull();
+    expect(E.startMining(s, moon).ok).toBe(false);
+    expect(E.survey(s, moon).ok).toBe(true);
+    expect(E.survey(s, moon).ok).toBe(false); // already on its way
+    days(s, 5);
+    v = E.planetView(s, moon)!;
+    expect(v.surveyed).toBe(true);
+    expect(v.startMining?.ok).toBe(true);
+    const he3 = s.empire!.resources.helium3;
+    expect(E.startMining(s, moon).ok).toBe(true);
+    expect(E.planetView(s, moon)!.mining).not.toBeNull();
+    days(s, 30);
+    // The cargo ship flies back and forth and brings Helium-3 home.
+    expect(s.empire!.resources.helium3).toBeGreaterThan(he3 + 5);
+    expect(s.empire!.planets[moon].mining!.trips).toBeGreaterThan(2);
+    expect(E.economyView(s)!.miningPerDay.helium3).toBeGreaterThan(0);
+    expect(E.stopMining(s, moon).ok).toBe(true);
+    expect(s.empire!.planets[moon].mining).toBeUndefined();
+  });
+
+  it('a cargo ship only carries so much per trip', () => {
+    const s = newEmpire();
+    const E = sim.empire;
+    const e = s.empire!;
+    e.research.done.push('s-tel0', 's-rkt2');
+    e.money = 1e6;
+    e.resources = { metals: 1e4, fuel: 1e4, water: 1e4, helium3: 1e4, rare: 1e4, exotics: 0 };
+    days(s, 40);
+    e.planets['sol:mars'].surveyed = true;
+    expect(E.startMining(s, 'sol:mars').ok).toBe(true);
+    const m = E.planetView(s, 'sol:mars')!.mining!;
+    expect(m.capacity).toBe(60);
+    // Mars is months away: the ship brings home much less than the mine digs.
+    expect(m.deliveredPerDay).toBeLessThan(E.planetView(s, 'sol:mars')!.info.yields.metals!);
+    expect(m.deliveredPerDay).toBeCloseTo(60 / m.roundTripDays, 5);
+    days(s, m.roundTripDays + 2);
+    const after = E.planetView(s, 'sol:mars')!.mining!;
+    expect(after.trips).toBe(1);
+    // The rest piles up at the mine.
+    const waiting = Object.values(after.stock).reduce((n, x) => n + x, 0);
+    expect(waiting).toBeGreaterThan(100);
+  });
+
+  it('higher upgrade levels need rarer resources', () => {
+    const s = newEmpire();
+    const E = sim.empire;
+    const e = s.empire!;
+    e.money = 1e7;
+    e.resources = { metals: 0, fuel: 0, water: 0, helium3: 0, rare: 0, exotics: 0 };
+    for (let i = 0; i < 8; i++) expect(E.build(s, 'factory').ok).toBe(true);
+    const r = E.build(s, 'factory');
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/Metals/);
+    e.resources.metals = 1e4;
+    for (let i = 0; i < 4; i++) expect(E.build(s, 'factory').ok).toBe(true);
+    expect(E.build(s, 'factory').error).toMatch(/Helium-3|Rare elements/);
+    expect(E.buildingViews(s).find((b) => b.def.id === 'factory')!.resources.rare).toBeGreaterThan(0);
+  });
+
+  it('old saves get surveyed flags for worlds they hold and keep mining across a save', () => {
+    const s = newEmpire();
+    sim.empire.survey(s, 'sol:earth:moon');
+    days(s, 4);
+    sim.empire.startMining(s, 'sol:earth:moon');
+    days(s, 7);
+    const back = sim.deserialize(sim.serialize(s));
+    expect(back.empire).toEqual(s.empire);
+    expect(back.empire!.planets['sol:earth'].surveyed).toBe(true);
   });
 });

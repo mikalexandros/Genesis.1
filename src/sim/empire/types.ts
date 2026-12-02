@@ -123,6 +123,28 @@ export interface EmpPlanetState {
   defense: number;
   /** Day it became the player's (colonized or conquered). */
   ownedDay?: number;
+  /** A survey ship (or a colony) has been there: its resources are known. */
+  surveyed?: boolean;
+  /** A mining outpost with its cargo ship (only on planets we do not live on). */
+  mining?: EmpMining;
+}
+
+/**
+ * A mining outpost: robots dig the planet's resources into a stockpile, and one cargo ship flies back and forth,
+ * bringing home at most `EmpMiningView.capacity` units per trip. Bigger rockets carry more and fly faster.
+ */
+export interface EmpMining {
+  startedDay: number;
+  /** Mined and waiting at the outpost. */
+  stock: EmpResources;
+  /** On board the cargo ship. */
+  cargo: EmpResources;
+  /** 'out' = flying empty to the outpost, 'back' = flying home loaded. */
+  leg: 'out' | 'back';
+  legStart: number;
+  legEnd: number;
+  /** Trips completed. */
+  trips: number;
 }
 
 export interface EmpFactionState {
@@ -140,7 +162,7 @@ export interface EmpFactionState {
 
 export interface EmpMission {
   id: number;
-  kind: 'colonize' | 'attack';
+  kind: 'colonize' | 'attack' | 'survey';
   target: BodyId;
   departDay: number;
   arriveDay: number;
@@ -244,12 +266,40 @@ export interface EmpPlanetView {
   attack: { ourPower: number; theirPower: number; chance: number; ok: boolean; reason: string | null } | null;
   /** A mission already heading there. */
   mission: EmpMission | null;
+  /** Are the planet's resources known? (a survey ship or a colony has been there) */
+  surveyed: boolean;
+  /** Send a survey ship: cost and whether it is possible now (null once surveyed). */
+  survey: { money: number; resources: Partial<EmpResources>; ok: boolean; reason: string | null } | null;
+  /** Start mining: cost and whether it is possible now (null when not possible at all, e.g. a colony or an enemy world). */
+  startMining: { money: number; resources: Partial<EmpResources>; ok: boolean; reason: string | null } | null;
+  /** The running mining outpost. */
+  mining: EmpMiningView | null;
+}
+
+export interface EmpMiningView {
+  /** Mined per day at the outpost. */
+  perDay: Partial<EmpResources>;
+  stock: EmpResources;
+  cargo: EmpResources;
+  /** Units the cargo ship carries per trip (all resources together). */
+  capacity: number;
+  leg: 'out' | 'back';
+  /** 0..1 along the current leg. */
+  progress: number;
+  daysLeft: number;
+  /** Days for one round trip. */
+  roundTripDays: number;
+  /** What actually reaches Earth per day on average (limited by the ship). */
+  deliveredPerDay: number;
+  trips: number;
 }
 
 export interface EmpBuildingView {
   def: EmpBuildingDef;
   level: number;
   cost: number;
+  /** Resources the next level needs (higher levels need rarer ones). */
+  resources: Partial<EmpResources>;
   affordable: boolean;
   /** Why it cannot be built (research missing, max level, no money). */
   blocked: string | null;
@@ -300,6 +350,12 @@ export interface EmpEconomyView {
   xpPerDay: number;
   populationCap: number;
   resourcesPerDay: EmpResources;
+  /** Average resources per day brought home by the cargo ships of mining outposts. */
+  miningPerDay: EmpResources;
+  /** Running mining outposts. */
+  mines: number;
+  /** Units one cargo ship carries per trip with our best rocket. */
+  cargoPerTrip: number;
   /** Effective production now (0 at the cap, without money, or for warships without metals). */
   soldiersPerDay: number;
   warshipsPerDay: number;
