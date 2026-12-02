@@ -47,7 +47,7 @@ float craterLayer(vec3 p, uint s, float density) {
   ivec3 base = ivec3(floor(p - 0.5));
   float pr = length(p);
   float h = 0.0;
-  for (int n = 0; n < 16 + gLoopZero; n++) {
+  for (int n = 0; n < 16; n++) {
     ivec3 c = base + ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
     uint ss = s + uint(n >> 3) * 977u;
     if (gHash1(c, ss + 77u) > density) continue;
@@ -73,7 +73,7 @@ float craterLayer(vec3 p, uint s, float density) {
 float craterField(vec3 d, float ta, float density, float smallScale) {
   float f = 2.3;
   float sum = 0.0;
-  for (int i = 0; i < 10 + gLoopZero; i++) {
+  for (int i = 0; i < 10; i++) {
     // Largest crater radius of the octave must span a few texels.
     if (0.18 / f < ta * 1.6) break;
     float keep = i < 2 ? density * 0.6 : density;
@@ -140,7 +140,7 @@ float lavaField(vec3 d, float hKm, float ta) {
 float featureHeight(vec3 d) {
   float h = 0.0;
   int nv = int(uFeatures.x + 0.5);
-  for (int i = 0; i < 6 + gLoopZero; i++) {
+  for (int i = 0; i < 6; i++) {
     if (i >= nv) break;
     vec3 r = gSeed3(uSeed, uint(i) + 500u);
     vec3 c = normalize(gSeed3(uSeed, uint(i) + 510u) * 2.0 - 1.0);
@@ -153,7 +153,7 @@ float featureHeight(vec3 d) {
     }
   }
   int nr = int(uFeatures.z + 0.5);
-  for (int i = 0; i < 3 + gLoopZero; i++) {
+  for (int i = 0; i < 3; i++) {
     if (i >= nr) break;
     vec3 r = gSeed3(uSeed, uint(i) + 540u);
     vec3 a0 = normalize(gSeed3(uSeed, uint(i) + 520u) * 2.0 - 1.0);
@@ -186,7 +186,7 @@ float pateraField(vec3 d, out float halo) {
   ivec3 base = ivec3(floor(p - 0.5));
   float pr = length(p);
   float m = 0.0;
-  for (int n = 0; n < 8 + gLoopZero; n++) {
+  for (int n = 0; n < 8; n++) {
     ivec3 c = base + ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
     if (gHash1(c, uSeed + 601u) > 0.55) continue;
     vec3 centre = vec3(c) + gHash3(c, uSeed + 603u);
@@ -242,7 +242,7 @@ float terrainHeight(vec3 d, float ta) {
     // ---- ice shell: gentle swells, ridges along fractures (lineae), chaos patches
     float n = gFbm(p * fc * 2.0, gOctaves(fc * 2.0, 2.0, ta, 7), 2.0, 0.5, uSeed + 2u);
     float lin = 0.0;
-    for (int i = 0; i < 3 + gLoopZero; i++) {
+    for (int i = 0; i < 3; i++) {
       vec3 ax = normalize(gSeed3(uSeed, uint(i) + 40u) * 2.0 - 1.0);
       vec3 q = gRotAxis(p, ax, 1.3 * float(i)) * (fc * (5.0 + 3.0 * float(i)));
       lin += pow(1.0 - abs(gNoise(q, uSeed + 60u + uint(i))), 14.0);
@@ -287,7 +287,7 @@ float terrainHeight(vec3 d, float ta) {
       vec3 vpos[4] = vec3[4](gLatLon(18.6, -134.0), gLatLon(-8.4, -120.5), gLatLon(0.8, -113.3), gLatLon(11.9, -104.5));
       float vrad[4] = float[4](0.085, 0.06, 0.058, 0.058);
       float vhgt[4] = float[4](15.0, 10.0, 9.0, 10.0);
-      for (int i = 0; i < 4 + gLoopZero; i++) {
+      for (int i = 0; i < 4; i++) {
         float x = gAngle(d, vpos[i]) / vrad[i];
         float cone = max(1.0 - x, 0.0);
         float caldera = smoothstep(0.16, 0.08, x);
@@ -379,7 +379,7 @@ float rayField(vec3 d, float ta) {
   ivec3 base = ivec3(floor(p - 0.5));
   float pr = length(p);
   float rays = 0.0;
-  for (int n = 0; n < 8 + gLoopZero; n++) {
+  for (int n = 0; n < 8; n++) {
     ivec3 c = base + ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
     if (gHash1(c, uSeed + 801u) > 0.55) continue;
     vec3 centre = vec3(c) + gHash3(c, uSeed + 803u);
@@ -397,7 +397,7 @@ float rayField(vec3 d, float ta) {
       float phi = atan(dot(v, e2), dot(v, e1));
       float spokes = 0.0;
       float ns = 9.0;
-      for (int i = 0; i < 3 + gLoopZero; i++) {
+      for (int i = 0; i < 3; i++) {
         // ns spokes around the crater, each with its own strength and width (periodic in phi).
         float q = (phi / G_TAU + 0.5) * ns + rnd.z * 7.0 + float(i) * 0.37;
         float a = mod(floor(q), ns), b = fract(q);
@@ -466,7 +466,7 @@ void main() {
     float lin = 0.0;
     float fc = uTerrain.x;
     vec3 p = d + gWarp(d * fc * 0.8 + 3.3, 3, uSeed + 1u) * uTerrain.w;
-    for (int i = 0; i < 3 + gLoopZero; i++) {
+    for (int i = 0; i < 3; i++) {
       vec3 ax = normalize(gSeed3(uSeed, uint(i) + 40u) * 2.0 - 1.0);
       vec3 q = gRotAxis(p, ax, 1.3 * float(i)) * (fc * (5.0 + 3.0 * float(i)));
       lin += pow(1.0 - abs(gNoise(q, uSeed + 60u + uint(i))), uBiome.z > 0.99 ? 6.0 : 10.0);
@@ -619,7 +619,7 @@ vec3 gasColor(vec3 dIn, float ta) {
   //      unseen eddies that only stir the bands. Each one twists the sampling direction.
   float ovals = 0.0, ovalRim = 0.0, barges = 0.0;
   int nv = uJovian > 0.5 ? 30 : int(6.0 + 24.0 * uBands.w);
-  for (int i = 0; i < 30 + gLoopZero; i++) {
+  for (int i = 0; i < 30; i++) {
     if (i >= nv) break;
     vec3 r = gSeed3(uSeed, uint(i) + 300u);
     float la, lo, rad, kind;   // kind: 1 white oval, -1 dark barge, 0 eddy

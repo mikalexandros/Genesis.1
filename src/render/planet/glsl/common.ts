@@ -54,11 +54,6 @@ float gIGN(vec2 px) {
  * same field agree on every feature the coarse one can resolve.
  */
 export const GLSL_NOISE = /* glsl */ `
-// Always 0 (never set: GLSL initialises uniforms to 0). Added to loop bounds so Direct3D's shader
-// compiler (ANGLE on Windows) keeps real loops instead of unrolling them: fully unrolled nested noise
-// loops (crater fields, vortices, Worley cells) took the compiler minutes, froze the browser's GPU
-// process right after "Start empire" and crashed the tab.
-uniform int gLoopZero;
 uint gHashU(ivec3 p, uint s) {
   uint h = (uint(p.x) * 0x8da6b343u) ^ (uint(p.y) * 0xd8163841u) ^ (uint(p.z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u + 0x7f4a7c15u);
   h ^= h >> 15; h *= 0x2c1b3c6du;
@@ -154,7 +149,7 @@ int gOctaves(float f0, float lac, float ta, int maxOct) {
 
 float gFbm(vec3 p, int oct, float lac, float gain, uint s) {
   float a = 0.5, v = 0.0;
-  for (int i = 0; i < oct + gLoopZero; i++) {
+  for (int i = 0; i < oct; i++) {
     v += a * gNoise(p, s + uint(i) * 7919u);
     p = p * lac + vec3(17.31, 9.17, 23.71);
     a *= gain;
@@ -165,7 +160,7 @@ float gFbm(vec3 p, int oct, float lac, float gain, uint s) {
 /** Ridged multifractal, 0..~1, sharp crests. */
 float gRidged(vec3 p, int oct, float lac, float gain, uint s) {
   float a = 0.5, v = 0.0, w = 1.0;
-  for (int i = 0; i < oct + gLoopZero; i++) {
+  for (int i = 0; i < oct; i++) {
     float n = 1.0 - abs(gNoise(p, s + uint(i) * 6151u));
     n *= n;
     v += a * n * w;
@@ -180,7 +175,7 @@ float gRidged(vec3 p, int oct, float lac, float gain, uint s) {
 float gErodedFbm(vec3 p, int oct, float lac, float gain, uint s) {
   float a = 0.5, v = 0.0;
   vec3 d = vec3(0.0);
-  for (int i = 0; i < oct + gLoopZero; i++) {
+  for (int i = 0; i < oct; i++) {
     vec4 n = gNoiseD(p, s + uint(i) * 4447u, 0);
     d += n.yzw * a;
     v += a * n.x / (1.0 + 1.6 * dot(d, d));
