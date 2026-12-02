@@ -187,7 +187,8 @@ export function catalogue(seed: string): Catalogue {
         id: b.id, name: b.name, systemId: sys.id, systemName: star.name, kind: b.kind, className: cls.name,
         description: cls.description, scanTier: tier.scan, rocketTier: tier.rocket,
         distanceText: `${star.distanceLy.toFixed(1)} light years`,
-        baseTravelDays: Math.round(150 + star.distanceLy * 20 + k * 3), yields,
+        // Antimatter (Mk V) flies at about a quarter of light speed; the warp ship (Mk VI) at about 5 × light speed.
+        baseTravelDays: Math.round(star.distanceLy * (tier.rocket === 5 ? 1461 : 73) + k * 3), yields,
         faction: ownedByFaction ? factionId : null,
         startDefense: ownedByFaction ? Math.round(base * (1 + h01(`${seed}|def|${b.id}`) * 1.4)) : 0,
         giant, habitable: false, env: planetEnvironment(b),
@@ -340,7 +341,16 @@ function resourcesPerDay(seed: string, emp: EmpireState): EmpResources {
 function travelDays(emp: EmpireState, info: EmpPlanetInfo): number {
   const need = EMP_ROCKETS.find((r) => r.tier === info.rocketTier) ?? EMP_ROCKETS[0];
   const have = EMP_ROCKETS.find((r) => r.tier === stat(emp, 'rocket')) ?? EMP_ROCKETS[0];
-  return Math.max(2, Math.round(info.baseTravelDays * (need.speed / Math.max(need.speed, have.speed))));
+  return Math.max(1, Math.round(info.baseTravelDays * (need.speed / Math.max(need.speed, have.speed))));
+}
+
+/** A trip length in words: "3 days", "7 months", "2.5 years". */
+export function formatTravel(days: number): string {
+  const d = Math.max(0, Math.round(days));
+  if (d < 60) return `${d} day${d === 1 ? '' : 's'}`;
+  if (d < 730) return `${Math.round(d / 30.44)} months`;
+  const y = d / DAYS_PER_YEAR;
+  return `${y < 10 ? (Math.round(y * 10) / 10).toString() : Math.round(y).toString()} years`;
 }
 
 /* ================================================================== time */
@@ -369,7 +379,7 @@ export function empireClock(state: GameState, speed: SpeedLevel): ClockView {
     primary: formatEmpireDate(state.age),
     secondary: emp ? `Day ${emp.day.toLocaleString('en-US')}` : '',
     eraName: 'Empire',
-    rateText: days > 0 ? `1 s = ${days} day${days === 1 ? '' : 's'}` : 'Paused',
+    rateText: days <= 0 ? 'Paused' : days < 1 ? `1 s = ${Math.round(days * 24)} hours` : `1 s = ${days} day${days === 1 ? '' : 's'}`,
   };
 }
 
@@ -439,7 +449,12 @@ export function stepDay(state: GameState, emp: EmpireState, out: GameEvent[]): v
     if (def) {
       const big = def.effects.rocket !== undefined || def.effects.telescope !== undefined || def.effects.suits !== undefined;
       const cons: string[] = [];
-      if (def.effects.rocket !== undefined) cons.push(`You can now reach ${EMP_ROCKETS.find((r) => r.tier === def.effects.rocket)?.reach ?? 'further'}.`);
+      if (def.effects.rocket !== undefined) {
+        const rk = EMP_ROCKETS.find((r) => r.tier === def.effects.rocket);
+        cons.push(`You can now reach ${rk?.reach ?? 'further'}.`);
+        const mars = planetInfo(state.seed, 'sol:mars');
+        if (mars && rk && rk.tier >= mars.rocketTier) cons.push(`A trip to Mars now takes ${formatTravel(travelDays(emp, mars))}.`);
+      }
       if (def.effects.telescope !== undefined) cons.push(`Your telescopes will now find ${EMP_TELESCOPES.find((t) => t.level === def.effects.telescope)?.sees ?? 'more'}.`);
       if (def.effects.suits !== undefined) cons.push(`Our people can now survive ${EMP_SUITS.find((t) => t.level === def.effects.suits)?.protects ?? 'harsher worlds'}.`);
       if (def.effects.shipyard) cons.push('The Shipyard can now be built (Upgrades → Military).');
@@ -749,8 +764,8 @@ export function colonize(state: GameState, id: BodyId): EmpCommandResult {
   for (const r of RESOURCE_IDS) emp.resources[r] -= cost.resources[r] ?? 0;
   const days = travelDays(emp, info);
   emp.missions.push({ id: emp.nextMissionId++, kind: 'colonize', target: id, departDay: emp.day, arriveDay: emp.day + days, soldiers: 0, warships: 0 });
-  emit(state, [], { kind: 'space', severity: 'info', icon: 'rocket', title: `Colony ship launched to ${info.name}`, text: `Arrives in ${days} days.`, ref: { bodyId: id } });
-  return { ok: true, message: `Colony ship launched to ${info.name}. It arrives in ${days} days.` };
+  emit(state, [], { kind: 'space', severity: 'info', icon: 'rocket', title: `Colony ship launched to ${info.name}`, text: `Arrives in ${formatTravel(days)}.`, ref: { bodyId: id } });
+  return { ok: true, message: `Colony ship launched to ${info.name}. It arrives in ${formatTravel(days)}.` };
 }
 
 function attackBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
@@ -779,8 +794,8 @@ export function attack(state: GameState, id: BodyId): EmpCommandResult {
   emp.soldiers = 0;
   emp.warships = 0;
   emp.missions.push(m);
-  emit(state, [], { kind: 'space', severity: 'info', icon: 'military', title: `Army sent to ${info.name}`, text: `The battle starts in ${days} days.`, ref: { bodyId: id } });
-  return { ok: true, message: `The whole army is on its way to ${info.name}. Battle in ${days} days.` };
+  emit(state, [], { kind: 'space', severity: 'info', icon: 'military', title: `Army sent to ${info.name}`, text: `The battle starts in ${formatTravel(days)}.`, ref: { bodyId: id } });
+  return { ok: true, message: `The whole army is on its way to ${info.name}. Battle in ${formatTravel(days)}.` };
 }
 
 /* ================================================================== views */

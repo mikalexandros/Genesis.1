@@ -2,10 +2,15 @@
 import { Bar, PanelHeader, Section } from '../common';
 import { empPlanet, empUpgradeTab } from '../ctx';
 import { Icon } from '../icons';
-import type { EmpPlanetView } from '@/sim/empire';
+import { formatTravel, type EmpPlanetView } from '@/sim/empire';
 import { lang, t, tr } from '../i18n';
 import { trAir } from '../i18n/nlEmpire';
 import { Fig, ResourceList, money, num, openEmpirePanel, openEmpirePlanet, openResearch, openUpgrades, power, useEmpire, type EmpireCtx } from './common';
+
+/** A trip length ("7 months", "1.4 years") in the chosen language. */
+function travelText(days: number): string {
+  return tr(formatTravel(days));
+}
 
 /* ================================================================== Upgrades */
 
@@ -164,7 +169,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         <dl class="gx-facts">
           <div class="gx-fact"><dt>{t('Distance')}</dt><dd>{tr(i.distanceText)}</dd></div>
           <div class="gx-fact"><dt>{t('Held by')}</dt><dd class={v.status === 'enemy' ? 'gx-neg' : ''}>{tr(v.ownerName)}</dd></div>
-          {v.status !== 'home' && <div class="gx-fact"><dt>{t('Travel time')}</dt><dd>{t('{n} days', { n: v.travelDays })}</dd></div>}
+          {v.status !== 'home' && <div class="gx-fact"><dt>{t('Travel time')}</dt><dd>{travelText(v.travelDays)}</dd></div>}
           {v.status === 'enemy' && <div class="gx-fact"><dt>{t('Enemy strength')}</dt><dd class="gx-neg">{power(v.state.defense)}</dd></div>}
         </dl>
 
@@ -178,7 +183,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
           {v.status === 'home' || v.status === 'owned' ? (
             <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {v.status === 'home' ? t('This is our home world.') : t('This planet is ours.')}</p>
           ) : v.reachable ? (
-            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {t('Yes: our {rocket} gets there in {n} days.', { rocket: tr(ctx.econ.rocket.name), n: v.travelDays })}</p>
+            <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> {t('Yes: our {rocket} gets there in {time}.', { rocket: tr(ctx.econ.rocket.name), time: travelText(v.travelDays) })}</p>
           ) : (
             <div class="gx-emp-far">
               <p class="gx-warn gx-emp-line"><Icon id="lock" size={13} /> {tr(v.reachNote)}</p>
@@ -189,7 +194,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
 
         {v.mission && (
           <div class="gx-emp-active">
-            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {n} days', { n: v.mission.arriveDay - emp.day })}</strong></div>
+            <div class="gx-kv"><span>{v.mission.kind === 'colonize' ? t('Colony ship on its way') : t('Army on its way')}</span><strong>{t('arrives in {time}', { time: travelText(v.mission.arriveDay - emp.day) })}</strong></div>
             <Bar value={(emp.day - v.mission.departDay) / Math.max(1, v.mission.arriveDay - v.mission.departDay)} tone="grad" tall />
           </div>
         )}
@@ -301,7 +306,7 @@ export function EmpMilitaryPanel({ onClose }: { onClose: () => void }) {
                 const info = app.sim.empire.planetInfo(state.seed, m.target);
                 return (
                   <li key={m.id}>
-                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? t('Attack on') : t('Colony ship to')} <strong>{tr(info?.name ?? m.target)}</strong></span><strong>{t('{n} days', { n: m.arriveDay - emp.day })}</strong></div>
+                    <div class="gx-kv"><span><Icon id={m.kind === 'attack' ? 'military' : 'rocket'} size={13} /> {m.kind === 'attack' ? t('Attack on') : t('Colony ship to')} <strong>{tr(info?.name ?? m.target)}</strong></span><strong>{travelText(m.arriveDay - emp.day)}</strong></div>
                     <Bar value={(emp.day - m.departDay) / Math.max(1, m.arriveDay - m.departDay)} tone="grad" />
                   </li>
                 );

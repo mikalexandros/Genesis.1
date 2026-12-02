@@ -5,7 +5,7 @@ export {
 } from './data';
 export {
   advanceEmpire, attack, build, buildingViews, catalogue, colonize, colonyCost, createEmpire, economyView, empireClock,
-  empireKnowledge, empireTimeRate, formatEmpireDate, goal, planetEnvironment, planetInfo, planetView, planetViews, researchViews, startResearch,
+  empireKnowledge, empireTimeRate, formatEmpireDate, formatTravel, goal, planetEnvironment, planetInfo, planetView, planetViews, researchViews, startResearch,
   validateEmpire, viewableSystems, winChance, yieldText,
 } from './model';
 

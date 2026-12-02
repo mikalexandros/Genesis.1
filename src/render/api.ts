@@ -76,6 +76,11 @@ export interface FrameInput {
   dtReal: number;
   /** Simulated years per real second right now; 0 = paused. Drives *visual* motion only. */
   simRate: number;
+  /**
+   * True when the game runs at a human pace (Empire mode: days per second). Spin and orbits then follow
+   * game time exactly (Earth turns once per game day) instead of the capped visual clock.
+   */
+  realTime?: boolean;
   /** Master clock (years since the Big Bang). */
   age: Years;
   /**
