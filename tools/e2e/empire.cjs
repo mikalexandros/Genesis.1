@@ -166,6 +166,9 @@ async function main() {
     await page.evaluate(() => { while (window.__genesis.majorEvents.value.length) window.__genesis.dismissMajorEvent(window.__genesis.majorEvents.value[0].id); });
     await page.locator('[data-rail="emp-planets"]').click();
     await page.waitForTimeout(400);
+    if (!(await page.locator('.gx-panel').count())) { await page.locator('[data-rail="emp-planets"]').click(); await page.waitForTimeout(400); }
+    const allBtn = page.getByRole('button', { name: /All planets/ });
+    if (await allBtn.count()) { await allBtn.click(); await page.waitForTimeout(300); }
     await page.screenshot({ path: path.join(OUT, '10-planets-later.png') });
     await page.locator('[data-emp-planet="sol:mars"]').click();
     await page.waitForTimeout(300);

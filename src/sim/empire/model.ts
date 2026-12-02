@@ -716,7 +716,7 @@ function suitNote(emp: EmpireState, info: EmpPlanetInfo): string | null {
   if (need <= have) return null;
   const gear = EMP_SUITS.find((x) => x.level === need);
   const research = researchForSuits(need);
-  const why = info.env.hazards.filter((h) => h.level > have).map((h) => h.text.toLowerCase()).join(', ');
+  const why = info.env.hazards.filter((h) => h.level > have).map((h) => h.text.charAt(0).toLowerCase() + h.text.slice(1)).join(', ');
   return `Too dangerous: ${why}. Needs ${gear?.name ?? 'better survival gear'}${research ? ` (research “${research.name}”)` : ''}.`;
 }
 
