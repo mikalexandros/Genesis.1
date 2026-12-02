@@ -25,8 +25,18 @@ export const QUALITY: Record<QualityLevel, QualitySettings> = {
   ultra:  { pixelRatioCap: 3,    renderScale: 1,    msaaSamples: 8, bloom: true, bloomScale: 1, toneMapping: 'aces', glare: true },
 };
 
-export function resolveQuality(level: QualityLevel, overrides?: Partial<QualitySettings>): QualitySettings {
-  return { ...QUALITY[level], ...overrides };
+/**
+ * hardwareGpu: a real (non-software) GPU. 'low' then renders at full resolution: its 0.85 render scale is for
+ * software WebGL, and on a hardware GPU (e.g. 'low' after a driver reset) it only made planets look blurry.
+ */
+export function resolveQuality(level: QualityLevel, overrides?: Partial<QualitySettings>, hardwareGpu = false): QualitySettings {
+  const hw: Partial<QualitySettings> = hardwareGpu && level === 'low' ? { renderScale: 1 } : {};
+  return { ...QUALITY[level], ...hw, ...overrides };
+}
+
+/** True for a hardware GPU (not a software rasteriser, normal texture limits): planets may bake sharper maps. */
+export function isHardwareGpu(probe?: DeviceProbe | null): boolean {
+  return !!probe && probe.renderer !== '' && !SOFTWARE_GPU.test(probe.renderer) && probe.maxTextureSize >= 8192;
 }
 
 /** What 'auto' looks at (engine/engine.ts fills it from the WebGL context and the window). */
@@ -85,7 +95,7 @@ export function postFxOf(s: QualitySettings, exposure = 1): PostFxInfo {
 
 const RESET_KEY = 'genesis.gpuReset.v1';
 /** How long a GPU reset keeps 'auto' on low. */
-const RESET_MEMORY_MS = 7 * 24 * 3600 * 1000;
+const RESET_MEMORY_MS = 24 * 3600 * 1000;
 
 /** Remember that the WebGL context was lost (driver reset / GPU overload) so the next start is light. */
 export function noteGpuReset(now = Date.now()): void {

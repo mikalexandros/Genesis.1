@@ -193,7 +193,7 @@ interface Entry {
   cells: { x: number; y: number; w: number; h: number }[];
 }
 
-const ctx: RenderContext = { renderer, quality, assetBase: new URL('../', document.baseURI).href };
+const ctx: RenderContext = { renderer, quality, assetBase: new URL('../', document.baseURI).href, hardwareGpu: params.get('hw') === '1' };
 setPlanetBakeBudget(num('budget', 64e6));
 
 function makeEntry(body: BodyDescriptor, det: PlanetDetail, aspect: number, o: { dist?: number; lat: number; lon: number }): Entry {
