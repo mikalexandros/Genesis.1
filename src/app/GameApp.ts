@@ -557,6 +557,9 @@ export class GameApp {
       case 'research': return sim.empire.startResearch(s, a.id);
       case 'colonize': return sim.empire.colonize(s, a.id as Parameters<typeof sim.empire.colonize>[1]);
       case 'attack': return sim.empire.attack(s, a.id as Parameters<typeof sim.empire.attack>[1]);
+      case 'survey': return sim.empire.survey(s, a.id as Parameters<typeof sim.empire.survey>[1]);
+      case 'mine': return sim.empire.startMining(s, a.id as Parameters<typeof sim.empire.startMining>[1]);
+      case 'stopMine': return sim.empire.stopMining(s, a.id as Parameters<typeof sim.empire.stopMining>[1]);
       default: return { ok: false, error: 'Unknown action.' };
     }
   }

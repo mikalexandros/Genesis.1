@@ -2,16 +2,17 @@
 export * from './types';
 export {
   EMPIRE_DAYS_PER_SECOND, EMP_BUILDINGS, EMP_RESEARCH, EMP_RESOURCES, EMP_ROCKETS, EMP_SUITS, EMP_TELESCOPES, RESOURCE_IDS, resourceName,
+  CARGO_PER_TRIP, buildingResources, miningCost, surveyCost,
 } from './data';
 export { EMP_SITE_BUILDINGS, SITE_BUILDING_IDS, bodyUse, siteHousing, type EmpBodyUse, type EmpSiteBuildingDef, type EmpSiteBuildingId } from './sites';
 export {
-  advanceEmpire, attack, build, buildSite, siteView, buildingViews, catalogue, colonize, colonyCost, createEmpire, economyView, empireClock,
+  advanceEmpire, attack, build, buildSite, siteView, survey, startMining, stopMining, buildingViews, catalogue, colonize, colonyCost, createEmpire, economyView, empireClock,
   empireKnowledge, empireTimeRate, formatEmpireDate, formatTravel, goal, planetEnvironment, planetInfo, planetView, planetViews, researchViews, startResearch,
   validateEmpire, viewableSystems, winChance, yieldText,
 } from './model';
 
 import {
-  attack, build, buildSite, siteView, buildingViews, colonize, economyView, empireKnowledge, goal, planetInfo, planetView, planetViews, researchViews,
+  attack, build, buildSite, siteView, survey, startMining, stopMining, buildingViews, colonize, economyView, empireKnowledge, goal, planetInfo, planetView, planetViews, researchViews,
   startResearch, viewableSystems, yieldText,
 } from './model';
 import { EMP_BUILDINGS, EMP_RESEARCH, EMP_RESOURCES, EMP_ROCKETS, EMP_SUITS, EMP_TELESCOPES } from './data';
@@ -24,7 +25,7 @@ export const empireApi = {
   rockets: EMP_ROCKETS,
   telescopes: EMP_TELESCOPES,
   suits: EMP_SUITS,
-  build, buildSite, siteView, startResearch, colonize, attack,
+  build, buildSite, siteView, startResearch, colonize, attack, survey, startMining, stopMining,
   economyView, buildingViews, researchViews, planetViews, planetView, planetInfo: (seed: string, id: string) => planetInfo(seed, id),
   knowledge: empireKnowledge, viewableSystems, goal, yieldText,
 };

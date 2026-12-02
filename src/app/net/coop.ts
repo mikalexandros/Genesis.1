@@ -19,7 +19,10 @@ export type EmpireAction =
   | { k: 'buildSite'; body: string; id: string }
   | { k: 'research'; id: string }
   | { k: 'colonize'; id: string }
-  | { k: 'attack'; id: string };
+  | { k: 'attack'; id: string }
+  | { k: 'survey'; id: string }
+  | { k: 'mine'; id: string }
+  | { k: 'stopMine'; id: string };
 
 export type CoopRole = 'host' | 'guest';
 export type CoopStatus = 'connecting' | 'open' | 'closed' | 'error';
