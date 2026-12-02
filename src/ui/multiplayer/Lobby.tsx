@@ -9,6 +9,7 @@ import { DEFAULT_PORT, MAX_NAME_LENGTH, type NetRole } from '@/net/protocol';
 import { normalizeServerUrl } from '@/app/net/url';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
+import { t } from '../i18n';
 import { ChatBox, CONTROLLER_TEXT, MODE_TEXT, NetStatus, STATUS_TEXT } from './common';
 
 const URL_KEY = 'genesis.mp.url';
@@ -50,46 +51,46 @@ export function MultiplayerConnect({ onBack }: { onBack: () => void }) {
     remember(NAME_KEY, cleanName);
     const ok = await app.connectMultiplayer(target, cleanName, role);
     setBusy(false);
-    if (!ok) setError(`No GENESIS server answered at ${target}. Is it running (see “Host a world”)?`);
+    if (!ok) setError(t('No GENESIS server answered at {url}. Is it running (see “Host a world”)?', { url: target }));
   };
 
   return (
-    <div class="gx-sheet gx-glass is-narrow gx-mpconnect" role="dialog" aria-label="Multiplayer">
+    <div class="gx-sheet gx-glass is-narrow gx-mpconnect" role="dialog" aria-label={t('Multiplayer')}>
       <header class="gx-sheet__head">
-        <button type="button" class="gx-btn is-ghost is-icon" aria-label="Back to main menu" onClick={onBack}><Icon id="back" size={16} /></button>
+        <button type="button" class="gx-btn is-ghost is-icon" aria-label={t('Back to main menu')} onClick={onBack}><Icon id="back" size={16} /></button>
         <div>
-          <span class="gx-label">One universe, many civilizations</span>
-          <h2>Multiplayer</h2>
+          <span class="gx-label">{t('One universe, many civilizations')}</span>
+          <h2>{t('Multiplayer')}</h2>
         </div>
       </header>
       <div class="gx-sheet__body gx-scroll">
         <form class="gx-mpconnect__form" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
           <label class="gx-field">
-            <span class="gx-label">Server address</span>
-            <input class="gx-input" name="server" aria-label="Server address" placeholder={defaultUrl()} value={url} onInput={(e) => setUrl((e.currentTarget as HTMLInputElement).value)} />
+            <span class="gx-label">{t('Server address')}</span>
+            <input class="gx-input" name="server" aria-label={t('Server address')} placeholder={defaultUrl()} value={url} onInput={(e) => setUrl((e.currentTarget as HTMLInputElement).value)} />
           </label>
           <label class="gx-field">
-            <span class="gx-label">Your name</span>
-            <input class="gx-input" name="player" aria-label="Your name" maxLength={MAX_NAME_LENGTH} placeholder="Commander" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+            <span class="gx-label">{t('Your name')}</span>
+            <input class="gx-input" name="player" aria-label={t('Your name')} maxLength={MAX_NAME_LENGTH} placeholder={t('Commander')} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
           </label>
           <div class="gx-field">
-            <span class="gx-label">Join as</span>
-            <div class="gx-seg" role="radiogroup" aria-label="Join as">
-              <button type="button" role="radio" aria-checked={role === 'player'} class={role === 'player' ? 'is-active' : ''} onClick={() => setRole('player')}>Player</button>
-              <button type="button" role="radio" aria-checked={role === 'spectator'} class={role === 'spectator' ? 'is-active' : ''} onClick={() => setRole('spectator')}>Spectator</button>
+            <span class="gx-label">{t('Join as')}</span>
+            <div class="gx-seg" role="radiogroup" aria-label={t('Join as')}>
+              <button type="button" role="radio" aria-checked={role === 'player'} class={role === 'player' ? 'is-active' : ''} onClick={() => setRole('player')}>{t('Player')}</button>
+              <button type="button" role="radio" aria-checked={role === 'spectator'} class={role === 'spectator' ? 'is-active' : ''} onClick={() => setRole('spectator')}>{t('Spectator')}</button>
             </div>
           </div>
           <button type="submit" class="gx-btn is-primary" disabled={!target || !cleanName || busy} data-mp-connect>
-            <Icon id="globe" size={15} />{busy ? 'Connecting…' : 'Connect'}
+            <Icon id="globe" size={15} />{busy ? t('Connecting…') : t('Connect')}
           </button>
-          {!target && url.trim() !== '' && <p class="gx-note is-warn"><Icon id="alert" size={14} /><span>That is not a server address (e.g. {defaultUrl()}).</span></p>}
+          {!target && url.trim() !== '' && <p class="gx-note is-warn"><Icon id="alert" size={14} /><span>{t('That is not a server address (e.g. {example}).', { example: defaultUrl() })}</span></p>}
           {error && <p class="gx-note is-warn" role="alert"><Icon id="alert" size={14} /><span>{error}</span></p>}
         </form>
         <details class="gx-mphost">
-          <summary>Host a world</summary>
-          <p class="gx-muted">A world runs on a GENESIS server — the single authority over time, orders and saves. Start one from the game folder, then connect to it above (others use your machine's address):</p>
+          <summary>{t('Host a world')}</summary>
+          <p class="gx-muted">{t("A world runs on a GENESIS server — the single authority over time, orders and saves. Start one from the game folder, then connect to it above (others use your machine's address):")}</p>
           <pre class="gx-code">npm run server</pre>
-          <p class="gx-muted">Options (environment variables): <code>PORT</code> (default {DEFAULT_PORT}), <code>MODE</code> = shared · competitive · cooperative · persistent, <code>SCENARIO</code> (default modern), <code>SEED</code>, <code>WORLD</code> (save name), <code>DATA_DIR</code> (where worlds are saved). The first player to connect hosts the lobby and starts the game.</p>
+          <p class="gx-muted">{t('Options (environment variables):')} <code>PORT</code> ({t('default')} {DEFAULT_PORT}), <code>MODE</code> = shared · competitive · cooperative · persistent, <code>SCENARIO</code> ({t('default')} modern), <code>SEED</code>, <code>WORLD</code> ({t('save name')}), <code>DATA_DIR</code> ({t('where worlds are saved')}). {t('The first player to connect hosts the lobby and starts the game.')}</p>
           <pre class="gx-code">MODE=competitive PORT=8787 npm run server</pre>
         </details>
       </div>

@@ -5,6 +5,7 @@ import type { SaveMeta } from '@/app/save';
 import { ConfirmButton } from '../common';
 import { useApp } from '../ctx';
 import { Icon } from '../icons';
+import { t } from '../i18n';
 
 export function formatPlaytime(sec: number): string {
   const s = Math.max(0, Math.round(sec));
@@ -29,7 +30,7 @@ export function SessionOnlyNote() {
   return (
     <p class="gx-note is-warn" role="status">
       <Icon id="alert" size={15} />
-      <span>Browser storage is unavailable here, so saves last only for this session. Export a save to a file to keep it.</span>
+      <span>{t('Browser storage is unavailable here, so saves last only for this session. Export a save to a file to keep it.')}</span>
     </p>
   );
 }
@@ -42,22 +43,22 @@ export function SaveRow({ meta, inGame, onLoaded }: { meta: SaveMeta; inGame: bo
       <div class="gx-save__main">
         <div class="gx-save__name">{meta.name}</div>
         <div class="gx-save__line">
-          <strong>{meta.clockText}</strong> · {meta.eraName} · {formatNumber(meta.population, 'long')} people
+          <strong>{meta.clockText}</strong> · {meta.eraName} · {t('{n} people', { n: formatNumber(meta.population, 'long') })}
         </div>
         <div class="gx-save__line gx-dim">
-          {meta.scenarioName} · {meta.civName} · {formatWhen(meta.savedAt)} · played {formatPlaytime(meta.playtimeSec)}
+          {meta.scenarioName} · {meta.civName} · {formatWhen(meta.savedAt)} · {t('played {time}', { time: formatPlaytime(meta.playtimeSec) })}
         </div>
       </div>
       <div class="gx-save__actions">
         {inGame ? (
           <>
-            <ConfirmButton class="is-small" label="Load" question="Leave the current game?" confirmLabel="Load" onConfirm={load} ariaLabel={`Load ${meta.name}`} />
-            <ConfirmButton class="is-small" label="Overwrite" question="Replace this save?" confirmLabel="Overwrite" onConfirm={() => app.saveGame(meta.slot)} ariaLabel={`Overwrite ${meta.name}`} />
+            <ConfirmButton class="is-small" label={t('Load')} question={t('Leave the current game?')} confirmLabel={t('Load')} onConfirm={load} ariaLabel={t('Load {name}', { name: meta.name })} />
+            <ConfirmButton class="is-small" label={t('Overwrite')} question={t('Replace this save?')} confirmLabel={t('Overwrite')} onConfirm={() => app.saveGame(meta.slot)} ariaLabel={t('Overwrite {name}', { name: meta.name })} />
           </>
         ) : (
-          <button type="button" class="gx-btn is-small is-primary" onClick={load} aria-label={`Load ${meta.name}`}>Load</button>
+          <button type="button" class="gx-btn is-small is-primary" onClick={load} aria-label={t('Load {name}', { name: meta.name })}>{t('Load')}</button>
         )}
-        <ConfirmButton class="is-small is-ghost is-icon" icon="trash" label="" question="Delete this save?" confirmLabel="Delete" onConfirm={() => app.deleteSave(meta.slot)} ariaLabel={`Delete ${meta.name}`} />
+        <ConfirmButton class="is-small is-ghost is-icon" icon="trash" label="" question={t('Delete this save?')} confirmLabel={t('Delete')} onConfirm={() => app.deleteSave(meta.slot)} ariaLabel={t('Delete {name}', { name: meta.name })} />
       </div>
     </li>
   );
@@ -69,7 +70,7 @@ export function SaveList({ inGame, onLoaded }: { inGame: boolean; onLoaded?: () 
   return (
     <div class="gx-saves">
       {list.length === 0 ? (
-        <p class="gx-empty">No saved games yet.</p>
+        <p class="gx-empty">{t('No saved games yet.')}</p>
       ) : (
         <ul class="gx-saves__list">
           {list.map((m) => <SaveRow key={m.slot} meta={m} inGame={inGame} onLoaded={onLoaded} />)}
@@ -94,7 +95,7 @@ export function ImportSave({ onLoaded }: { onLoaded?: () => void }) {
     try {
       if (app.importSave(await file.text())) onLoaded?.();
     } catch {
-      app.pushNotice('error', 'Could not read that file.');
+      app.pushNotice('error', t('Could not read that file.'));
     }
   };
 
@@ -102,19 +103,19 @@ export function ImportSave({ onLoaded }: { onLoaded?: () => void }) {
     <div class="gx-import">
       <input ref={fileRef} type="file" accept=".json,application/json" class="gx-sr" tabIndex={-1} aria-hidden="true" onChange={onFile} />
       <div class="gx-row">
-        <button type="button" class="gx-btn is-small" onClick={() => fileRef.current?.click()}><Icon id="upload" size={15} />Import from file</button>
-        <button type="button" class="gx-btn is-small is-ghost" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste save text</button>
+        <button type="button" class="gx-btn is-small" onClick={() => fileRef.current?.click()}><Icon id="upload" size={15} />{t('Import from file')}</button>
+        <button type="button" class="gx-btn is-small is-ghost" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>{t('Paste save text')}</button>
       </div>
       {pasting && (
         <div class="gx-import__paste">
-          <textarea class="gx-textarea" aria-label="Save text" placeholder="Paste the text of an exported save here" value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} />
+          <textarea class="gx-textarea" aria-label={t('Save text')} placeholder={t('Paste the text of an exported save here')} value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} />
           <button
             type="button"
             class="gx-btn is-small is-primary"
             disabled={!text.trim()}
             onClick={() => { if (app.importSave(text.trim())) { setText(''); setPasting(false); onLoaded?.(); } }}
           >
-            Load pasted save
+            {t('Load pasted save')}
           </button>
         </div>
       )}

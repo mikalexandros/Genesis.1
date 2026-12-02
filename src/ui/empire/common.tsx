@@ -4,8 +4,9 @@ import { formatNumber } from '@/core/format';
 import type { GameApp } from '@/app/GameApp';
 import type { EmpEconomyView, EmpireState, EmpResources, EmpResourceId } from '@/sim/empire';
 import type { GameState } from '@/sim/types';
-import { empPlanet, empResearchTab, empUpgradeTab, openPanel, useApp, type PanelId } from '../ctx';
+import { empPlanet, empResearchTab, empTechSel, empUpgradeTab, openPanel, useApp, type PanelId } from '../ctx';
 import { Icon, type AnyIcon } from '../icons';
+import { locale, t, tr } from '../i18n';
 
 export interface EmpireCtx {
   app: GameApp;
@@ -30,7 +31,7 @@ export function useEmpire(): EmpireCtx | null {
 export function money(n: number): string {
   if (!Number.isFinite(n)) return '—';
   const a = Math.abs(n);
-  const body = a < 100_000 ? Math.round(a).toLocaleString('en-US') : formatNumber(a, 'short');
+  const body = a < 100_000 ? Math.round(a).toLocaleString(locale()) : formatNumber(a, 'short');
   return `${n < 0 ? '−' : ''}$${body}`;
 }
 
@@ -41,12 +42,12 @@ export function signedMoney(n: number): string {
 /** Whole numbers with separators, big ones short ("12,400", "1.2M"). */
 export function num(n: number): string {
   if (!Number.isFinite(n)) return '—';
-  return Math.abs(n) < 1_000_000 ? Math.floor(n).toLocaleString('en-US') : formatNumber(n, 'short');
+  return Math.abs(n) < 1_000_000 ? Math.floor(n).toLocaleString(locale()) : formatNumber(n, 'short');
 }
 
 /** Population held in millions. */
 export function people(millions: number): string {
-  return millions >= 1000 ? `${(millions / 1000).toFixed(2)} billion` : `${Math.round(millions)} million`;
+  return millions >= 1000 ? t('{n} billion', { n: (millions / 1000).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) : t('{n} million', { n: Math.round(millions) });
 }
 
 export function power(n: number): string {
@@ -68,10 +69,10 @@ export function ResourceList({ need, have, perDay }: { need: Partial<EmpResource
         const n = need[r.id] ?? 0;
         const short = have ? have[r.id] < n : false;
         return (
-          <li key={r.id} class={short ? 'is-short' : ''} title={`${r.name}: ${r.use}`}>
+          <li key={r.id} class={short ? 'is-short' : ''} title={`${tr(r.name)}: ${tr(r.use)}`}>
             <Icon id={r.icon} size={13} />
-            <span>{perDay ? (n < 10 ? n.toFixed(1) : num(n)) : num(n)}{perDay ? '/day' : ''}</span>
-            <small>{r.name}</small>
+            <span>{perDay ? (n < 10 ? n.toFixed(1) : num(n)) : num(n)}{perDay ? t('/day') : ''}</span>
+            <small>{tr(r.name)}</small>
           </li>
         );
       })}
@@ -80,7 +81,7 @@ export function ResourceList({ need, have, perDay }: { need: Partial<EmpResource
 }
 
 /** Open an Empire panel; the Planets panel opens on its list (or on `planet`). */
-export function openEmpirePanel(panel: 'upgrades' | 'research' | 'planets' | 'military', planet: string | null = null): void {
+export function openEmpirePanel(panel: 'upgrades' | 'research' | 'planets' | 'military' | 'news', planet: string | null = null): void {
   if (panel === 'planets') empPlanet.value = planet;
   openPanel.value = `emp-${panel}` as PanelId;
 }
@@ -93,6 +94,7 @@ export function openEmpirePlanet(id: string): void {
 
 export function openResearch(branch: 'space' | 'military' | 'economy'): void {
   empResearchTab.value = branch;
+  empTechSel.value = null;
   openPanel.value = 'emp-research';
 }
 
