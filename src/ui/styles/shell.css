@@ -230,3 +230,5 @@
   .gx-major__body h2 { font-size: 22px; }
   .gx-major__art { height: 120px; }
 }
+
+.gx-menu__lang { margin-top: 14px; align-self: flex-start; width: max-content; }

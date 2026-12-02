@@ -6,6 +6,7 @@ import { Bar } from '../common';
 import { useApp, useGame } from '../ctx';
 import { Icon, type AnyIcon } from '../icons';
 import { NetStatus } from '../multiplayer/common';
+import { t } from '../i18n';
 
 const SPEEDS: { level: SpeedLevel; label: string; icon: AnyIcon; key: string }[] = [
   { level: 0, label: 'Pause', icon: 'pause', key: 'Space' },
@@ -45,10 +46,10 @@ function speedLock(app: ReturnType<typeof useApp>): string | null {
   const c = app.connection.value;
   const id = app.mpIdentity.value;
   const lobby = app.lobby.value;
-  if (!c || !id || !lobby) return 'Not connected.';
-  if (id.role === 'spectator' || !id.slotId) return 'Spectators do not vote on the speed.';
-  if (c.policy === 'fixed') return 'The server rules fix the speed.';
-  if (c.policy === 'host' && lobby.hostId !== id.playerId) return 'Only the host sets the speed.';
+  if (!c || !id || !lobby) return t('Not connected.');
+  if (id.role === 'spectator' || !id.slotId) return t('Spectators do not vote on the speed.');
+  if (c.policy === 'fixed') return t('The server rules fix the speed.');
+  if (c.policy === 'host' && lobby.hostId !== id.playerId) return t('Only the host sets the speed.');
   return null;
 }
 
@@ -60,17 +61,17 @@ export function TimeControls() {
   const c = app.connection.value;
   const myVote = multi && c && app.mpIdentity.value ? c.votes[app.mpIdentity.value.playerId] : undefined;
   const max = multi ? app.lobby.value?.rules.speed.maxLevel ?? 4 : 4;
-  const verb = multi ? (c?.policy === 'vote' ? 'Vote: ' : 'Set: ') : '';
+  const verb = multi ? (c?.policy === 'vote' ? t('Vote: ') : t('Set: ')) : '';
   return (
-    <div class={`gx-time${multi ? ' is-multi' : ''}`} role="group" aria-label={multi ? `Server speed${lock ? ` — ${lock}` : c?.policy === 'vote' ? ' — your vote' : ''}` : 'Time controls'} title={lock ?? undefined}>
+    <div class={`gx-time${multi ? ' is-multi' : ''}`} role="group" aria-label={multi ? `${t('Server speed')}${lock ? ` — ${lock}` : c?.policy === 'vote' ? t(' — your vote') : ''}` : t('Time controls')} title={lock ?? undefined}>
       {SPEEDS.map((s) => (
         <button
           key={s.level}
           type="button"
           class={`gx-time__btn${speed === s.level ? ' is-active' : ''}${s.level === 0 ? ' is-pause' : ''}${myVote === s.level ? ' is-voted' : ''}`}
           aria-pressed={speed === s.level}
-          aria-label={`${verb}${s.label} (${s.key})`}
-          title={lock ?? `${verb}${s.label} · ${s.key}`}
+          aria-label={`${verb}${t(s.label)} (${s.key})`}
+          title={lock ?? `${verb}${t(s.label)} · ${s.key}`}
           disabled={multi && (lock !== null || s.level > max)}
           onClick={() => (multi ? app.setSpeed(s.level) : s.level === 0 ? app.togglePause() : app.setSpeed(s.level))}
         >
@@ -107,7 +108,7 @@ export function TopBar() {
         </div>
         <div class="gx-top__controls">
           <TimeControls />
-          <span class={`gx-rate${speed === 0 ? ' is-paused' : ''}`}>{app.sessionMode.value === 'multi' ? `Server · ${clock.rateText}` : clock.rateText}</span>
+          <span class={`gx-rate${speed === 0 ? ' is-paused' : ''}`}>{app.sessionMode.value === 'multi' ? `${t('Server')} · ${clock.rateText}` : clock.rateText}</span>
         </div>
       </div>
       {app.sessionMode.value === 'multi' && <div class="gx-top__net"><NetStatus /></div>}

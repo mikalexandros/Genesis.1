@@ -10,6 +10,8 @@ import { openMission } from '../space/common';
 import { openDiplomacy, openGalacticEvent, openGalaxySystem } from '../galaxy/common';
 import { openEmpirePlanet } from '../empire/common';
 import { formatEmpireDate } from '@/sim/empire';
+import { unreadNews } from '../empire/News';
+import { lang, t, tr, trDate } from '../i18n';
 
 /* ------------------------------------------------------------------ rail */
 
@@ -36,9 +38,10 @@ export const RAIL: { id: PanelId; label: string; icon: AnyIcon }[] = [
 /** Empire mode: the whole game in four sections. */
 export const EMPIRE_RAIL: { id: PanelId; label: string; icon: AnyIcon }[] = [
   { id: 'emp-upgrades', label: 'Upgrades (money)', icon: 'development' },
-  { id: 'emp-research', label: 'Research (XP)', icon: 'flask' },
+  { id: 'emp-research', label: 'Tech tree (XP)', icon: 'flask' },
   { id: 'emp-planets', label: 'Planets', icon: 'planet' },
   { id: 'emp-military', label: 'Military', icon: 'military' },
+  { id: 'emp-news', label: 'News', icon: 'timeline' },
   { id: 'menu', label: 'Game menu', icon: 'menu' },
 ];
 
@@ -57,14 +60,18 @@ export function Rail() {
   const multi = app.sessionMode.value === 'multi';
   void app.tick.value;
   const inbox = multi ? app.mpInbox.value.length : 0;
-  const items = app.state?.empire ? EMPIRE_RAIL : railItems(multi, app.isEarthCiv);
+  const empire = !!app.state?.empire;
+  const items = empire ? EMPIRE_RAIL : railItems(multi, app.isEarthCiv);
+  const news = empire && open !== 'emp-news' ? unreadNews(app.state) : 0;
+  const label = (l: string): string => (empire ? t(l) : l);
   return (
     <nav class={`gx-rail gx-glass${items.length > 16 ? ' is-dense' : ''}`} aria-label="Sections">
       {items.map((r) => (
-        <button key={r.id} type="button" data-rail={r.id} class={`gx-rail__btn${open === r.id ? ' is-active' : ''}${r.id === 'menu' ? ' is-last' : ''}`} aria-pressed={open === r.id} aria-label={r.label} onClick={() => togglePanel(r.id)}>
+        <button key={r.id} type="button" data-rail={r.id} class={`gx-rail__btn${open === r.id ? ' is-active' : ''}${r.id === 'menu' ? ' is-last' : ''}`} aria-pressed={open === r.id} aria-label={label(r.label)} onClick={() => togglePanel(r.id)}>
           <Icon id={r.icon} size={20} />
           {r.id === 'players' && inbox > 0 && <span class="gx-rail__badge" aria-label={`${inbox} open proposals`}>{inbox}</span>}
-          <span class="gx-rail__tip" aria-hidden="true">{r.label}</span>
+          {r.id === 'emp-news' && news > 0 && <span class="gx-rail__badge" aria-label={t('{n} new messages', { n: news })}>{news > 99 ? '99+' : news}</span>}
+          <span class="gx-rail__tip" aria-hidden="true">{label(r.label)}</span>
         </button>
       ))}
     </nav>
@@ -135,8 +142,8 @@ export function EventFeed() {
           >
             <span class="gx-feed__icon"><Icon id={e.icon} size={15} /></span>
             <span class="gx-feed__text">
-              <span class="gx-feed__title">{e.title}</span>
-              <span class="gx-feed__when">{app.state?.empire ? formatEmpireDate(e.age) : formatCalendar(e.age)}</span>
+              <span class="gx-feed__title">{app.state?.empire ? tr(e.title) : e.title}</span>
+              <span class="gx-feed__when">{app.state?.empire ? trDate(formatEmpireDate(e.age)) : formatCalendar(e.age)}</span>
             </span>
           </button>
         </li>
@@ -204,21 +211,21 @@ export function MajorEvent() {
       <div class="gx-major__card gx-glass" key={e.id}>
         <EventArt icon={e.icon} />
         <div class="gx-major__body">
-          <span class="gx-major__kicker">{KICKER[e.kind] ?? 'Major event'} · {app.state?.empire ? formatEmpireDate(e.age) : formatCalendar(e.age)}</span>
-          <h2 id="gx-major-title" class={isEra ? 'gx-gradtext' : ''}>{e.title}</h2>
-          <p class="gx-major__text">{e.text}</p>
+          <span class="gx-major__kicker">{t(KICKER[e.kind] ?? 'Major event')} · {app.state?.empire ? trDate(formatEmpireDate(e.age)) : formatCalendar(e.age)}</span>
+          <h2 id="gx-major-title" class={isEra ? 'gx-gradtext' : ''}>{tr(e.title)}</h2>
+          <p class="gx-major__text">{tr(e.text)}</p>
           {e.consequences && e.consequences.length > 0 && (
             <div class="gx-major__cons">
-              <span class="gx-label">What changes</span>
+              <span class="gx-label">{t('What changes')}</span>
               <ul>
-                {e.consequences.map((c, i) => <li key={i}><Icon id="chevron" size={12} /><span>{c}</span></li>)}
+                {e.consequences.map((c, i) => <li key={i}><Icon id="chevron" size={12} /><span>{tr(c)}</span></li>)}
               </ul>
             </div>
           )}
           <div class="gx-major__foot">
-            {queue.length > 1 && <span class="gx-dim">{queue.length - 1} more to review</span>}
+            {queue.length > 1 && <span class="gx-dim">{t('{n} more to review', { n: queue.length - 1 })}</span>}
             {app.state?.empire && e.ref?.bodyId && app.state.empire.planets[e.ref.bodyId] && (
-              <button type="button" class="gx-btn gx-major__world" data-body={e.ref.bodyId} onClick={() => { const b = e.ref!.bodyId!; app.dismissMajorEvent(e.id); openEmpirePlanet(b); app.focusBody(b); }}><Icon id="planet" size={14} />View planet</button>
+              <button type="button" class="gx-btn gx-major__world" data-body={e.ref.bodyId} onClick={() => { const b = e.ref!.bodyId!; app.dismissMajorEvent(e.id); openEmpirePlanet(b); app.focusBody(b); }}><Icon id="planet" size={14} />{t('View planet')}</button>
             )}
             {!app.state?.empire && e.kind === 'discovery' && e.ref?.bodyId && (
               <>
@@ -245,7 +252,7 @@ export function MajorEvent() {
             {e.kind === 'space' && e.ref?.alienCivId && app.state && app.sim.alienDiplomacyView(app.state, e.ref.alienCivId)?.standing === 'open' && (
               <button type="button" class="gx-btn gx-major__diplomacy" onClick={() => { app.dismissMajorEvent(e.id); openDiplomacy(app, e.ref!.alienCivId!); }}><Icon id="diplomacy" size={14} />Diplomacy</button>
             )}
-            <button ref={btn} type="button" class="gx-btn is-primary gx-major__continue" onClick={() => app.dismissMajorEvent(e.id)}>Continue</button>
+            <button ref={btn} type="button" class="gx-btn is-primary gx-major__continue" onClick={() => app.dismissMajorEvent(e.id)}>{t('Continue')}</button>
           </div>
         </div>
       </div>
@@ -289,19 +296,19 @@ export function ViewControls() {
         </div>
       )}
       {busy && !galaxy && (
-        <div class="gx-busy gx-glass" role="status"><i class="gx-spinner" aria-hidden="true" />Preparing the view…</div>
+        <div class="gx-busy gx-glass" role="status"><i class="gx-spinner" aria-hidden="true" />{t('Preparing the view…')}</div>
       )}
       <div class="gx-view__bar gx-glass">
         <div class="gx-view__where">
-          <span class="gx-label">{galaxy ? 'Galaxy map' : `${LEVEL_NAME[v.level] ?? v.level} view`}</span>
+          <span class="gx-label">{galaxy ? t('Galaxy map') : t(`${LEVEL_NAME[v.level] ?? v.level} view`)}</span>
           <span class="gx-view__focus">
-            {galaxy ? (selName ?? (map ? `${formatInteger(map.count)} systems` : '—')) : nameOf(app, v.focusId)}
-            {!galaxy && v.altitudeKm > 0 && <small> · {formatNumber(v.altitudeKm, 'long')} km up</small>}
+            {galaxy ? (selName ?? (map ? `${formatInteger(map.count)} systems` : '—')) : tr(nameOf(app, v.focusId))}
+            {!galaxy && v.altitudeKm > 0 && <small> · {t('{km} km up', { km: formatNumber(v.altitudeKm, 'long') })}</small>}
           </span>
         </div>
-        <div class="gx-seg" role="group" aria-label="View level">
-          <button type="button" aria-pressed={!galaxy && !atSystem} onClick={() => toSystem('planet')}><Icon id="planet" size={14} />Planet</button>
-          <button type="button" aria-pressed={atSystem} onClick={() => toSystem('system')}><Icon id="system" size={14} />System</button>
+        <div class="gx-seg" role="group" aria-label={t('View level')}>
+          <button type="button" aria-pressed={!galaxy && !atSystem} onClick={() => toSystem('planet')}><Icon id="planet" size={14} />{t('Planet')}</button>
+          <button type="button" aria-pressed={atSystem} onClick={() => toSystem('system')}><Icon id="system" size={14} />{t('System')}</button>
           {playing && !s.empire && <button type="button" class="gx-view__galaxy" aria-pressed={galaxy} title="Galaxy map (G)" onClick={() => app.setViewMode(galaxy ? 'system' : 'galaxy')}><Icon id="galaxy" size={14} />Galaxy</button>}
         </div>
       </div>
@@ -314,14 +321,14 @@ export function Notices() {
   const n = app.notice.value;
   useEffect(() => {
     if (!n) return;
-    const t = setTimeout(() => app.clearNotice(n.id), n.kind === 'error' ? 7000 : 4200);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => app.clearNotice(n.id), n.kind === 'error' ? 7000 : 4200);
+    return () => clearTimeout(timer);
   }, [n?.id]);
   if (!n) return null;
   return (
     <div class={`gx-notice gx-glass is-${n.kind}`} role={n.kind === 'error' ? 'alert' : 'status'} key={n.id}>
       <Icon id={n.kind === 'error' ? 'alert' : n.kind === 'success' ? 'check' : 'eye'} size={15} />
-      <span>{n.text}</span>
+      <span>{tr(n.text)}</span>
       <button type="button" class="gx-btn is-ghost is-small is-icon" aria-label="Dismiss" onClick={() => app.clearNotice(n.id)}><Icon id="close" size={13} /></button>
     </div>
   );
@@ -360,7 +367,7 @@ export function Labels() {
         if (!entry) {
           const node = document.createElement('span');
           node.className = `gx-bodylabel is-${l.kind}`;
-          node.textContent = l.name;
+          node.textContent = tr(l.name);
           el.append(node);
           entry = { node, w: node.offsetWidth, h: node.offsetHeight };
           nodes.set(l.id, entry);
@@ -384,7 +391,7 @@ export function Labels() {
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); el.textContent = ''; };
-  }, [show, app]);
+  }, [show, app, lang.value]);
 
   return <div ref={host} class="gx-labels" aria-hidden="true" />;
 }
