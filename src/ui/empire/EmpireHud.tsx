@@ -4,6 +4,7 @@ import { Icon } from '../icons';
 import { Row, Stat, TimeControls } from '../hud/TopBar';
 import { t, tr, trDate } from '../i18n';
 import { empTechSel } from '../ctx';
+import { CoopButton } from './Coop';
 import { money, num, openEmpirePanel, openResearch, people, power, signedMoney, useEmpire } from './common';
 
 export function EmpireTopBar() {
@@ -25,6 +26,7 @@ export function EmpireTopBar() {
           <TimeControls />
           <span class={`gx-rate${speed === 0 ? ' is-paused' : ''}`}>{tr(clock.rateText)}</span>
         </div>
+        <CoopButton />
       </div>
 
       <div class="gx-top__stats gx-glass">

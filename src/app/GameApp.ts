@@ -17,6 +17,7 @@ import { AUTOSAVE_SLOT, SaveStore, type LoadedSave, type SaveMeta, type SessionS
 import { loadSettings, storeSettings, type Settings } from './settings';
 import { MultiplayerSession, type ChatLine, type ConnectionInfo, type MultiplayerIdentity } from './net/session';
 import type { NetRole, RejectCode, ServerMessage } from '@/net/protocol';
+import { CoopGuest, CoopHost, type ActionResult, type CoopInfo, type EmpireAction } from './net/coop';
 import type { CivId, PlayerProposalView } from '@/sim/types';
 
 /** 'lobby' = connected to a multiplayer server, before the game view opens. */
@@ -135,6 +136,14 @@ export class GameApp {
   /** Last command refusal from the server (shown in the players panel and as a notice). */
   readonly mpLastReject = signal<{ type: string; code: RejectCode; error: string; at: number } | null>(null);
   private seenProposalId = 0;
+
+  /* ---- co-op "play together" (peer-to-peer, Empire mode): several people run one Earth (src/app/net/coop.ts) ---- */
+  /** Room info while sharing or joined (null otherwise). */
+  readonly coop = signal<CoopInfo | null>(null);
+  private coopHost: CoopHost | null = null;
+  private coopGuest: CoopGuest | null = null;
+  /** performance.now() of the last snapshot a guest received (visual time runs on between snapshots). */
+  private coopSnapAt = 0;
 
   private lastGalaxyMap = 0;
   private galaxyMapState: GameState | null = null;
@@ -265,7 +274,7 @@ export class GameApp {
       rate = 0;
       const speed = this.speed.peek();
       // Multiplayer: the server's ticks advance the state (MultiplayerSession); no local clock.
-      if (speed > 0 && this.sessionMode.peek() === 'single') {
+      if (speed > 0 && this.sessionMode.peek() === 'single' && !this.coopGuest) {
         try {
           rate = sim.timeRate(s, speed);
           const events = sim.advance(s, rate * dt);
@@ -280,6 +289,8 @@ export class GameApp {
       }
       // Multiplayer: the state moves in server ticks (4 per second); visuals run on at the measured rate in between.
       if (this.sessionMode.peek() === 'multi' && this.net && this.connection.peek()?.status === 'synced') rate = this.net.yearsPerSecond;
+      // Co-op guest: the host's snapshots move the state; visuals run on at the host's speed in between.
+      if (this.coopGuest && speed > 0) rate = sim.timeRate(s, speed);
       this.playtimeSec += dt;
       this.sinceAutosave += dt;
     }
@@ -288,6 +299,7 @@ export class GameApp {
     if (playing && rate > 0 && this.sessionMode.peek() === 'multi' && this.net) {
       age += rate * Math.min(0.5, Math.max(0, (now - this.net.lastTickAt) / 1000));
     }
+    if (playing && rate > 0 && this.coopGuest) age += rate * Math.min(1.5, Math.max(0, (now - this.coopSnapAt) / 1000));
 
     this.renderer.resize();
     this.renderer.frame({
@@ -387,9 +399,10 @@ export class GameApp {
   private handleEvents(events: GameEvent[]): void {
     const major = events.filter((e) => e.severity === 'major' && this.eventVisible(e));
     if (!major.length) return;
+    this.coopHost?.events(major);
     this.majorEvents.value = [...this.majorEvents.peek(), ...major];
     // Multiplayer: time belongs to the server; a major event never pauses it.
-    if (this.sessionMode.peek() === 'single' && this.settings.peek().pauseOnMajorEvent && this.speed.peek() > 0) {
+    if (this.sessionMode.peek() === 'single' && !this.coopGuest && this.settings.peek().pauseOnMajorEvent && this.speed.peek() > 0) {
       this.speedBeforeEvent = this.speed.peek();
       this.speed.value = 0;
     }
@@ -403,6 +416,7 @@ export class GameApp {
       this.pushNotice('error', 'That starting period is not playable yet.');
       return;
     }
+    this.endCoop();
     this.enterGame(sim.createGame(opts), { speed: 2, playtimeSec: 0, camera: null });
   }
 
@@ -445,6 +459,7 @@ export class GameApp {
       return;
     }
     this.autosave();
+    this.endCoop();
     this.state = null;
     this.speed.value = 0;
     this.majorEvents.value = [];
@@ -499,6 +514,10 @@ export class GameApp {
   empireAct(fn: (state: GameState) => { ok: boolean; error?: string; message?: string }, quiet = false): boolean {
     const s = this.state;
     if (!s?.empire || this.sessionMode.peek() !== 'single') return false;
+    if (this.coopGuest) {
+      this.pushNotice('error', 'In a shared game, use the game buttons (this action cannot be sent to the host).');
+      return false;
+    }
     let r: { ok: boolean; error?: string; message?: string };
     try {
       r = fn(s);
@@ -513,7 +532,139 @@ export class GameApp {
     this.simDirty = true;
     this.tick.value++;
     if (r.message && !quiet) this.pushNotice('success', r.message);
+    this.coopHost?.push();
     return true;
+  }
+
+  /**
+   * Empire mode: one player action as data. Runs it here, or (co-op guest) sends it to the host, whose answer comes
+   * back as a notice. This is what the Empire buttons call, so actions work the same alone and together.
+   */
+  empireDo(a: EmpireAction, quiet = false): boolean {
+    const s = this.state;
+    if (!s?.empire || this.sessionMode.peek() !== 'single') return false;
+    if (this.coopGuest) {
+      if (!this.coopGuest.act(a)) this.pushNotice('error', 'Not connected to the shared game.');
+      return true;
+    }
+    return this.empireAct((st) => GameApp.runEmpireAction(st, a), quiet);
+  }
+
+  private static runEmpireAction(s: GameState, a: EmpireAction): ActionResult {
+    switch (a.k) {
+      case 'build': return sim.empire.build(s, a.id as Parameters<typeof sim.empire.build>[1]);
+      case 'research': return sim.empire.startResearch(s, a.id);
+      case 'colonize': return sim.empire.colonize(s, a.id as Parameters<typeof sim.empire.colonize>[1]);
+      case 'attack': return sim.empire.attack(s, a.id as Parameters<typeof sim.empire.attack>[1]);
+      default: return { ok: false, error: 'Unknown action.' };
+    }
+  }
+
+  /* ------------------------------------------------------------------ co-op (play together) */
+
+  /** Host: share the running Empire game; resolves with the room code (null + notice on failure). */
+  async startSharing(): Promise<string | null> {
+    const s = this.state;
+    if (!s?.empire || this.sessionMode.peek() !== 'single' || this.coopGuest) return null;
+    if (this.coopHost) return this.coopHost.info.code || null;
+    const host = new CoopHost({
+      action: (a) => {
+        const st = this.state;
+        if (!st?.empire || this.coopHost !== host) return { ok: false, error: 'The game is not running.' };
+        let r: ActionResult;
+        try { r = GameApp.runEmpireAction(st, a); } catch (err) { r = { ok: false, error: (err as Error)?.message ?? 'Action failed.' }; }
+        if (r.ok) {
+          this.simDirty = true;
+          this.tick.value++;
+          if (r.message) this.pushNotice('info', `Teammate: ${r.message}`);
+        }
+        return r;
+      },
+      speed: (level) => {
+        if (this.coopHost !== host) return;
+        this.speedBeforeEvent = null;
+        if (level > 0) this.lastRunningSpeed = level;
+        this.speed.value = level;
+      },
+      snapshot: () => ({ text: sim.serialize(this.state!), speed: this.speed.peek() }),
+      info: (info) => { if (this.coopHost === host) this.coop.value = info; },
+    });
+    this.coopHost = host;
+    this.coop.value = { ...host.info };
+    try {
+      return await host.open();
+    } catch (err) {
+      if (this.coopHost === host) {
+        this.coopHost = null;
+        this.coop.value = null;
+        this.pushNotice('error', (err as Error)?.message ?? 'Could not start sharing.');
+      }
+      return null;
+    }
+  }
+
+  /** Guest: join a friend's shared Earth by room code. Resolves false with an error text on failure. */
+  async joinCoop(code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (this.sessionMode.peek() === 'multi') this.closeMultiplayer();
+    if (this.state) this.quitToMenu();
+    this.endCoop();
+    const guest = new CoopGuest(code, {
+      state: (text, speed) => {
+        if (this.coopGuest !== guest) return;
+        let next: GameState;
+        try { next = sim.deserialize(text); } catch (err) { console.warn('[genesis] co-op snapshot unreadable', err); return; }
+        this.coopSnapAt = performance.now();
+        if (this.speed.peek() !== speed) this.speed.value = speed;
+        if (this.state && this.screen.peek() === 'game') {
+          this.state = next;
+          this.simDirty = true;
+          this.galaxyMapState = null;
+          this.syncMap();
+          this.tick.value++;
+        } else {
+          this.enterGame(next, { speed, playtimeSec: 0, camera: null });
+        }
+      },
+      events: (events) => { if (this.coopGuest === guest) this.handleEvents(events); },
+      result: (r) => {
+        if (this.coopGuest !== guest) return;
+        if (!r.ok) this.pushNotice('error', r.error ?? 'That is not possible right now.');
+        else if (r.message) this.pushNotice('success', r.message);
+      },
+      info: (info) => { if (this.coopGuest === guest) this.coop.value = info; },
+      ended: (reason) => {
+        if (this.coopGuest !== guest) return;
+        // quitToMenu skips the autosave while coopGuest is set (the host's world is not this player's save).
+        if (this.state) this.quitToMenu();
+        this.endCoop();
+        this.pushNotice('info', reason);
+      },
+    });
+    this.coopGuest = guest;
+    this.coop.value = { ...guest.info };
+    try {
+      await guest.join();
+      return { ok: true };
+    } catch (err) {
+      if (this.coopGuest === guest) { this.coopGuest = null; this.coop.value = null; }
+      return { ok: false, error: (err as Error)?.message ?? 'Could not join.' };
+    }
+  }
+
+  /** Stop sharing (host) or leave the shared game (guest; also returns to the menu). */
+  leaveCoop(): void {
+    if (this.coopGuest) { this.quitToMenu(); return; }
+    this.endCoop();
+  }
+
+  private endCoop(): void {
+    const host = this.coopHost;
+    const guest = this.coopGuest;
+    this.coopHost = null;
+    this.coopGuest = null;
+    host?.close();
+    guest?.close();
+    if (host || guest) this.coop.value = null;
   }
 
   /** Game years per real second at the current speed (0 = paused); in multiplayer the server's speed. */
@@ -529,9 +680,16 @@ export class GameApp {
       this.net?.voteSpeed(level);
       return;
     }
+    // Co-op guest: the host owns time; its new speed comes back with the next snapshot.
+    if (this.coopGuest) {
+      if (level > 0) this.lastRunningSpeed = level;
+      this.coopGuest.speed(level);
+      return;
+    }
     this.speedBeforeEvent = null;
     if (level > 0) this.lastRunningSpeed = level;
     this.speed.value = level;
+    this.coopHost?.push();
   }
 
   togglePause(): void {
@@ -814,7 +972,7 @@ export class GameApp {
 
   private autosave(): void {
     // Multiplayer worlds are saved by the server only.
-    if (!this.state || this.screen.peek() !== 'game' || this.sessionMode.peek() === 'multi') return;
+    if (!this.state || this.screen.peek() !== 'game' || this.sessionMode.peek() === 'multi' || this.coopGuest) return;
     this.sinceAutosave = 0;
     try {
       this.saves.write(AUTOSAVE_SLOT, this.state, this.session(), 'Autosave');
@@ -847,6 +1005,7 @@ export class GameApp {
 
   private applyLoaded(loaded: LoadedSave): void {
     if (this.sessionMode.peek() === 'multi') this.closeMultiplayer();
+    this.endCoop();
     // Loaded games always resume paused so the player can orient themselves.
     this.enterGame(loaded.state, { ...loaded.session, speed: 0 });
     if (loaded.session.speed > 0) this.lastRunningSpeed = loaded.session.speed;
