@@ -393,6 +393,38 @@ export const NL_EMPIRE: Readonly<Record<string, string>> = {
   'Mars is freezing and has almost no air. Research Heated suits and habitats first.': 'Mars is ijskoud en heeft bijna geen lucht. Onderzoek eerst Verwarmde pakken en woningen.',
   'better survival gear': 'betere overlevingsuitrusting',
   'harsher worlds': 'zwaardere werelden',
+
+  // Play together (co-op, src/ui/empire/Coop.tsx + src/app/net/coop.ts)
+  'Play together': 'Samen spelen',
+  'Together': 'Samen',
+  '{n} playing': '{n} spelers',
+  'Run this Earth together with friends. You get a code; they type it in at “Join with a code” in the main menu.': 'Bestuur deze aarde samen met vrienden. Je krijgt een code; zij typen die in bij “Meedoen met code” in het hoofdmenu.',
+  'Share my Earth': 'Deel mijn aarde',
+  'Starting…': 'Bezig met starten…',
+  'Give your friends this code:': 'Geef je vrienden deze code:',
+  'Copy': 'Kopiëren',
+  'Copied': 'Gekopieerd',
+  '{n} people are running this Earth.': '{n} mensen besturen deze aarde.',
+  'Waiting for friends… Keep this game open.': 'Wachten op vrienden… Laat dit spel open staan.',
+  'Stop sharing': 'Stop met delen',
+  'You are playing on a friend’s Earth (code {code}).': 'Je speelt op de aarde van een vriend (code {code}).',
+  'Leave': 'Verlaten',
+  'Join with a code': 'Meedoen met code',
+  'Run a friend’s Earth together': 'Bestuur samen de aarde van een vriend',
+  'Code from your friend': 'Code van je vriend',
+  'Joining…': 'Bezig met verbinden…',
+  'Join': 'Meedoen',
+  'To share your own Earth: start or continue a game, then press “Together” at the top.': 'Zelf je aarde delen: start of ga verder met een spel en druk bovenaan op “Samen”.',
+  'No game found with that code. Check the code, and that the host still has the game open.': 'Geen spel gevonden met die code. Kijk of de code klopt en of je vriend het spel nog open heeft.',
+  'Could not reach the connection service. Check your internet connection and try again.': 'Kon de verbindingsdienst niet bereiken. Controleer je internet en probeer het opnieuw.',
+  'This browser cannot play together. Use a recent Chrome, Edge or Firefox.': 'Deze browser kan niet samen spelen. Gebruik een recente Chrome, Edge of Firefox.',
+  'Could not start sharing. Try again.': 'Delen lukte niet. Probeer het opnieuw.',
+  'Could not join. Try again.': 'Meedoen lukte niet. Probeer het opnieuw.',
+  'No answer from that game. Check the code and try again.': 'Geen antwoord van dat spel. Kijk of de code klopt en probeer het opnieuw.',
+  'The game closed the connection.': 'Het spel heeft de verbinding verbroken.',
+  'The host left the game.': 'Je vriend heeft het spel verlaten.',
+  'The host ended the game.': 'Je vriend heeft het spel gestopt.',
+  'Not connected to the shared game.': 'Niet verbonden met het gedeelde spel.',
 };
 
 const GAS_NL: Record<string, string> = {
@@ -415,6 +447,7 @@ type Pattern = readonly [RegExp, (g: string[]) => string];
 
 /** Simulation text with names and numbers. Captured parts arrive translated already. */
 export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
+  [/^Teammate: (.+)$/s, ([a]) => `Medespeler: ${a}`],
   [/^Crushing air pressure \((\d+)× Earth\)$/, ([n]) => `Verpletterende luchtdruk (${n}× de Aarde)`],
   [/^Molten surface \((-?\d+) °C\)$/, ([n]) => `Gesmolten oppervlak (${n} °C)`],
   [/^Scorching heat \((-?\d+) °C\)$/, ([n]) => `Verzengende hitte (${n} °C)`],

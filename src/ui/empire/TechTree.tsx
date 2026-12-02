@@ -253,7 +253,7 @@ function Tree({ items, selectedId, onSelect, ctx }: { items: EmpResearchView[]; 
                 </span>
               </button>
               {r.canStart && (
-                <button type="button" class="gx-btn is-primary gx-node__go" aria-label={t('Research {name}', { name: tr(r.def.name) })} title={t('Research {name}', { name: tr(r.def.name) })} onClick={() => app.empireAct((s) => app.sim.empire.startResearch(s, r.def.id))}>
+                <button type="button" class="gx-btn is-primary gx-node__go" aria-label={t('Research {name}', { name: tr(r.def.name) })} title={t('Research {name}', { name: tr(r.def.name) })} onClick={() => app.empireDo({ k: 'research', id: r.def.id })}>
                   <Icon id="play" size={11} />
                 </button>
               )}
@@ -338,7 +338,7 @@ function Detail({ r, all, ctx }: { r: EmpResearchView; all: EmpResearchView[]; c
         {r.state !== 'done' && r.state !== 'active' && (
           <div class="gx-emp-act">
             {!r.canStart && r.reason && <span class="gx-emp-why">{tr(r.reason)}</span>}
-            <button type="button" class="gx-btn is-primary" disabled={!r.canStart} onClick={() => app.empireAct((s) => app.sim.empire.startResearch(s, r.def.id))}><Icon id="flask" size={14} />{t('Research')}</button>
+            <button type="button" class="gx-btn is-primary" disabled={!r.canStart} onClick={() => app.empireDo({ k: 'research', id: r.def.id })}><Icon id="flask" size={14} />{t('Research')}</button>
           </div>
         )}
       </article>

@@ -47,7 +47,7 @@ export function EmpUpgradesPanel({ onClose }: { onClose: () => void }) {
                 ) : (
                   <div class="gx-up__foot">
                     <dl class="gx-up__costs"><div><dt>{t('Cost')}</dt><dd class={u.affordable ? '' : 'gx-neg'}>{money(u.cost)}</dd></div></dl>
-                    <button type="button" class="gx-btn is-primary" disabled={!!u.blocked} title={u.blocked ? tr(u.blocked) : undefined} onClick={() => app.empireAct((s) => app.sim.empire.build(s, u.def.id), true)}>
+                    <button type="button" class="gx-btn is-primary" disabled={!!u.blocked} title={u.blocked ? tr(u.blocked) : undefined} onClick={() => app.empireDo({ k: 'build', id: u.def.id }, true)}>
                       <Icon id="plus" size={14} />{u.level === 0 ? t('Build') : t('Upgrade')}
                     </button>
                   </div>
@@ -205,7 +205,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
             <div class="gx-emp-cost"><span class="gx-label">{t('Cost')}</span><strong class={emp.money < v.colonize.money ? 'gx-neg' : ''}>{money(v.colonize.money)}</strong><ResourceList need={v.colonize.resources} have={emp.resources} /></div>
             <div class="gx-emp-act">
               {v.colonize.reason && v.reachable && v.survivable && <span class="gx-emp-why">{tr(v.colonize.reason)}</span>}
-              <button type="button" class="gx-btn is-primary" disabled={!v.colonize.ok} onClick={() => app.empireAct((s) => app.sim.empire.colonize(s, i.id))}><Icon id="rocket" size={14} />{t('Send colony ship')}</button>
+              <button type="button" class="gx-btn is-primary" disabled={!v.colonize.ok} onClick={() => app.empireDo({ k: 'colonize', id: i.id })}><Icon id="rocket" size={14} />{t('Send colony ship')}</button>
             </div>
           </Section>
         )}
@@ -268,7 +268,7 @@ function AttackBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
       <div class="gx-emp-act">
         {a.reason && v.reachable && v.survivable && <span class="gx-emp-why">{tr(a.reason)}</span>}
         {!a.reason && pct < 50 && <span class="gx-emp-why">{t('Risky: build more soldiers or warships first.')}</span>}
-        <button type="button" class="gx-btn is-danger" disabled={!a.ok} onClick={() => app.empireAct((s) => app.sim.empire.attack(s, v.info.id))}><Icon id="military" size={14} />{t('Attack')}</button>
+        <button type="button" class="gx-btn is-danger" disabled={!a.ok} onClick={() => app.empireDo({ k: 'attack', id: v.info.id })}><Icon id="military" size={14} />{t('Attack')}</button>
       </div>
     </Section>
   );

@@ -8,8 +8,9 @@ import { Icon } from '../icons';
 import { ImportSave, SaveList, SessionOnlyNote } from '../shared/SaveList';
 import { SettingsForm } from '../shared/SettingsForm';
 import { MultiplayerConnect } from '../multiplayer/Lobby';
+import { CoopJoin } from '../empire/Coop';
 
-type View = 'home' | 'new' | 'load' | 'settings' | 'multiplayer';
+type View = 'home' | 'new' | 'load' | 'settings' | 'multiplayer' | 'coop';
 
 function Wordmark({ compact }: { compact?: boolean }) {
   return (
@@ -136,6 +137,7 @@ export function MainMenu() {
               </button>
             )}
             <button type="button" class="gx-menu__item" onClick={() => setView('new')}><span>{t('New Game')}</span></button>
+            <button type="button" class="gx-menu__item" data-menu="coop" onClick={() => setView('coop')}><span>{t('Join with a code')}</span><small>{t('Run a friend’s Earth together')}</small></button>
             <button type="button" class="gx-menu__item" data-menu="multiplayer" onClick={() => setView('multiplayer')}><span>{t('Multiplayer')}</span><small>{t('Host or join a shared universe')}</small></button>
             <button type="button" class="gx-menu__item" onClick={() => setView('load')}><span>{t('Load Game')}</span>{saves.length > 0 && <small>{t('{n} saved', { n: saves.length })}</small>}</button>
             <button type="button" class="gx-menu__item" onClick={() => setView('settings')}><span>{t('Settings')}</span></button>
@@ -148,6 +150,7 @@ export function MainMenu() {
         </div>
       )}
       {view === 'new' && <ScenarioPicker onBack={() => setView('home')} />}
+      {view === 'coop' && <CoopJoin onBack={() => setView('home')} />}
       {view === 'multiplayer' && <MultiplayerConnect onBack={() => setView('home')} />}
       {(view === 'load' || view === 'settings') && (
         <div class="gx-sheet gx-glass is-narrow" role="dialog" aria-label={view === 'load' ? t('Load game') : t('Settings')}>
