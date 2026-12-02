@@ -553,6 +553,7 @@ export class GameApp {
   private static runEmpireAction(s: GameState, a: EmpireAction): ActionResult {
     switch (a.k) {
       case 'build': return sim.empire.build(s, a.id as Parameters<typeof sim.empire.build>[1]);
+      case 'buildSite': return sim.empire.buildSite(s, a.body, a.id as Parameters<typeof sim.empire.buildSite>[2]);
       case 'research': return sim.empire.startResearch(s, a.id);
       case 'colonize': return sim.empire.colonize(s, a.id as Parameters<typeof sim.empire.colonize>[1]);
       case 'attack': return sim.empire.attack(s, a.id as Parameters<typeof sim.empire.attack>[1]);
