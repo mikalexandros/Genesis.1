@@ -1,7 +1,7 @@
 /** Empire mode content: resources, upgrades, research, rockets, telescopes, Sol planets and factions. */
 import type { BodyId } from '../types';
 import type {
-  EmpBuildingDef, EmpBuildingId, EmpResearchDef, EmpResourceDef, EmpResourceId, EmpResources, EmpRocketDef, EmpTelescopeDef,
+  EmpBuildingDef, EmpBuildingId, EmpResearchDef, EmpResourceDef, EmpResourceId, EmpResources, EmpRocketDef, EmpSuitDef, EmpTelescopeDef,
 } from './types';
 
 /** Game days per real second for speed levels 0 (pause) … 4. A year takes at least ~52 s. */
@@ -107,28 +107,67 @@ export const EMP_ROCKETS: readonly EmpRocketDef[] = [
 ];
 
 export const EMP_TELESCOPES: readonly EmpTelescopeDef[] = [
-  { level: 0, name: 'Ground telescopes', sees: 'the Moon, Mars and Venus' },
-  { level: 1, name: 'Improved telescopes', sees: 'Mercury and Jupiter' },
-  { level: 2, name: 'Radio telescope array', sees: "Jupiter's moons, Saturn and Titan" },
-  { level: 3, name: 'Space telescope', sees: 'Uranus and Neptune' },
-  { level: 4, name: 'Interstellar observatory', sees: 'planets of the nearest stars (up to 6 light years)' },
-  { level: 5, name: 'Gravitational-lens telescope', sees: 'planets of stars up to 12 light years' },
+  { level: 0, name: 'Naked eye', sees: 'only the Moon' },
+  { level: 1, name: 'Observatory telescope', sees: 'Mars and Venus' },
+  { level: 2, name: 'Improved telescopes', sees: 'Mercury and Jupiter' },
+  { level: 3, name: 'Radio telescope array', sees: "Jupiter's moons, Saturn and Titan" },
+  { level: 4, name: 'Space telescope', sees: 'Uranus and Neptune' },
+  { level: 5, name: 'Interstellar observatory', sees: 'planets of the nearest stars (up to 6 light years)' },
+  { level: 6, name: 'Gravitational-lens telescope', sees: 'planets of stars up to 12 light years' },
 ];
+
+/**
+ * Survival gear: every world has an environment, and people (colonists and soldiers alike) can only go
+ * where their suits and habitats protect them. Level 1 (simple space suits) is known at the start.
+ */
+export const EMP_SUITS: readonly EmpSuitDef[] = [
+  { level: 0, name: 'No protection', protects: 'only Earth-like worlds' },
+  { level: 1, name: 'Space suits', protects: 'airless worlds that are not too hot or cold, like the Moon' },
+  { level: 2, name: 'Heated suits and habitats', protects: 'thin air and cold down to −170 °C, like Mars and Callisto' },
+  { level: 3, name: 'Radiation shielding', protects: 'strong radiation and heat up to 250 °C, like Mercury, Ganymede and the outer giants' },
+  { level: 4, name: 'Extreme-environment suits', protects: 'crushing pressure, acid air, deep cold, heat up to 600 °C and deadly radiation, like Venus, Io, Europa and Titan' },
+  { level: 5, name: 'Exo-armour', protects: 'heavy gravity (over 1.5 g) and lava worlds' },
+];
+
+/** Thresholds that decide which survival gear a world needs (see planetEnvironment in model.ts). */
+export const ENV = {
+  /** Below this pressure (bar) there is no breathable air: suits needed. */
+  thinAirBar: 0.3,
+  coldC: -40,
+  deepColdC: -170,
+  hotC: 60,
+  veryHotC: 250,
+  extremeHotC: 600,
+  /** Radiation in mSv/year: strong / deadly. */
+  radStrong: 1000,
+  radDeadly: 200000,
+  /** Pressure (bar) that crushes ordinary suits. */
+  crushBar: 5,
+  heavyG: 1.5,
+};
 
 /* ------------------------------------------------------------------ research (XP) */
 
 const RAW_RESEARCH: readonly EmpResearchDef[] = [
   // Space: telescopes find planets, rockets reach them.
-  { id: 's-tel1', branch: 'space', name: 'Improved telescopes', icon: 'eye', xp: 60, days: 15, requires: [], effects: { telescope: 1 }, description: 'Look further: find Mercury and Jupiter.' },
-  { id: 's-rkt2', branch: 'space', name: 'Mk II heavy rocket', icon: 'rocket', xp: 100, days: 25, requires: [], resources: { metals: 80, fuel: 40 }, effects: { rocket: 2 }, description: 'A bigger rocket that can carry colonists to Mars and Venus.' },
-  { id: 's-tel2', branch: 'space', name: 'Radio telescope array', icon: 'satellite', xp: 200, days: 30, requires: ['s-tel1'], effects: { telescope: 2 }, description: "Find Jupiter's moons, Saturn and Titan." },
+  // At the start only Earth and the Moon are known: every other world has to be found with a telescope first.
+  { id: 's-tel0', branch: 'space', name: 'Observatory telescope', icon: 'eye', xp: 40, days: 12, requires: [], effects: { telescope: 1 }, description: 'A big telescope on a mountain top: find Mars and Venus.' },
+  { id: 's-tel1', branch: 'space', name: 'Improved telescopes', icon: 'eye', xp: 60, days: 15, requires: ['s-tel0'], effects: { telescope: 2 }, description: 'Look further: find Mercury and Jupiter.' },
+  { id: 's-rkt2', branch: 'space', name: 'Mk II heavy rocket', icon: 'rocket', xp: 100, days: 25, requires: ['s-tel0'], resources: { metals: 80, fuel: 40 }, effects: { rocket: 2 }, description: 'A bigger rocket that can carry colonists to Mars and Venus.' },
+  { id: 's-tel2', branch: 'space', name: 'Radio telescope array', icon: 'satellite', xp: 200, days: 30, requires: ['s-tel1'], effects: { telescope: 3 }, description: "Find Jupiter's moons, Saturn and Titan." },
   { id: 's-rkt3', branch: 'space', name: 'Mk III nuclear rocket', icon: 'rocket', xp: 320, days: 40, requires: ['s-rkt2'], resources: { helium3: 60, metals: 120 }, effects: { rocket: 3 }, description: 'Nuclear engines reach Mercury, Jupiter and its moons. Needs Helium-3 from the Moon.' },
-  { id: 's-tel3', branch: 'space', name: 'Space telescope', icon: 'eye', xp: 450, days: 45, requires: ['s-tel2'], effects: { telescope: 3 }, description: 'A telescope in orbit finds Uranus and Neptune.' },
+  { id: 's-tel3', branch: 'space', name: 'Space telescope', icon: 'eye', xp: 450, days: 45, requires: ['s-tel2'], effects: { telescope: 4 }, description: 'A telescope in orbit finds Uranus and Neptune.' },
   { id: 's-rkt4', branch: 'space', name: 'Mk IV fusion ship', icon: 'rocket', xp: 800, days: 60, requires: ['s-rkt3'], resources: { rare: 120, water: 150 }, effects: { rocket: 4 }, description: 'Fusion drives reach the outer planets: Saturn, Titan, Uranus and Neptune.' },
-  { id: 's-tel4', branch: 'space', name: 'Interstellar observatory', icon: 'star', xp: 1200, days: 70, requires: ['s-tel3'], effects: { telescope: 4 }, description: 'See planets around the nearest stars.' },
+  { id: 's-tel4', branch: 'space', name: 'Interstellar observatory', icon: 'star', xp: 1200, days: 70, requires: ['s-tel3'], effects: { telescope: 5 }, description: 'See planets around the nearest stars.' },
   { id: 's-rkt5', branch: 'space', name: 'Mk V antimatter starship', icon: 'rocket', xp: 2000, days: 90, requires: ['s-rkt4'], resources: { helium3: 300, rare: 250 }, effects: { rocket: 5 }, description: 'The first starship: reach the nearest stars (up to 6 light years).' },
-  { id: 's-tel5', branch: 'space', name: 'Gravitational-lens telescope', icon: 'galaxy', xp: 2600, days: 90, requires: ['s-tel4'], effects: { telescope: 5 }, description: 'Use the Sun as a lens: see planets of stars up to 12 light years.' },
+  { id: 's-tel5', branch: 'space', name: 'Gravitational-lens telescope', icon: 'galaxy', xp: 2600, days: 90, requires: ['s-tel4'], effects: { telescope: 6 }, description: 'Use the Sun as a lens: see planets of stars up to 12 light years.' },
   { id: 's-rkt6', branch: 'space', name: 'Mk VI warp ship', icon: 'rocket', xp: 4500, days: 120, requires: ['s-rkt5'], resources: { exotics: 120 }, effects: { rocket: 6 }, description: 'Fold space: reach stars up to 12 light years. Needs exotic matter from another star.' },
+
+  // Survival gear (also in Space): which worlds people can live on and fight on.
+  { id: 'l-suit2', branch: 'space', name: 'Heated suits and habitats', icon: 'shield', xp: 80, days: 20, requires: [], resources: { metals: 40 }, effects: { suits: 2 }, description: 'Warm suits and sealed homes: survive thin air and cold down to −170 °C (Mars, Callisto).' },
+  { id: 'l-suit3', branch: 'space', name: 'Radiation shielding', icon: 'shield', xp: 300, days: 35, requires: ['l-suit2'], resources: { metals: 120, water: 40 }, effects: { suits: 3 }, description: 'Shielded suits and bases: survive strong radiation and heat up to 250 °C (Mercury, Ganymede, the outer giants).' },
+  { id: 'l-suit4', branch: 'space', name: 'Extreme-environment suits', icon: 'shield', xp: 900, days: 55, requires: ['l-suit3'], resources: { rare: 80, helium3: 40 }, effects: { suits: 4 }, description: 'Armoured suits and pressure domes: survive Venus, Io, Europa and Titan.' },
+  { id: 'l-suit5', branch: 'space', name: 'Exo-armour', icon: 'shield', xp: 2500, days: 90, requires: ['l-suit4'], resources: { rare: 200, helium3: 120 }, effects: { suits: 5 }, description: 'Powered exoskeletons: live and fight on heavy worlds (over 1.5 g) and lava planets.' },
 
   // Military: stronger soldiers, warships, defence.
   { id: 'm-training', branch: 'military', name: 'Modern training', icon: 'military', xp: 60, days: 15, requires: [], effects: { soldierMult: 0.25 }, description: 'Soldiers fight 25 % better.' },
@@ -171,6 +210,9 @@ export function researchForRocket(tier: number): EmpResearchDef | undefined {
 export function researchForTelescope(level: number): EmpResearchDef | undefined {
   return EMP_RESEARCH.find((r) => r.effects.telescope === level);
 }
+export function researchForSuits(level: number): EmpResearchDef | undefined {
+  return EMP_RESEARCH.find((r) => r.effects.suits === level);
+}
 
 /* ------------------------------------------------------------------ Sol */
 
@@ -188,18 +230,18 @@ export interface SolPlanetSpec {
 export const SOL_SPECS: Readonly<Record<BodyId, SolPlanetSpec>> = {
   'sol:earth': { scan: 0, rocket: 0, days: 0, yields: { metals: 3, fuel: 2 }, note: 'Our home world.' },
   'sol:earth:moon': { scan: 0, rocket: 1, days: 6, yields: { helium3: 1.5, metals: 1 }, note: 'Close and easy. Its dust holds Helium-3, the key to nuclear rockets.' },
-  'sol:mars': { scan: 0, rocket: 2, days: 40, yields: { metals: 2, water: 1.5 }, note: 'Iron-rich red desert with frozen water under the surface.' },
-  'sol:venus': { scan: 0, rocket: 2, days: 35, yields: { fuel: 1.5, rare: 0.6 }, note: 'Crushing, poisonous air, but its clouds hold chemicals for fuel.' },
-  'sol:mercury': { scan: 1, rocket: 3, days: 60, yields: { metals: 3, rare: 1.2 }, note: 'A scorched metal world, rich in rare elements.' },
-  'sol:jupiter': { scan: 1, rocket: 3, days: 90, yields: { helium3: 3, fuel: 1 }, note: 'A gas giant. An orbital station can scoop up Helium-3.' },
-  'sol:jupiter:io': { scan: 2, rocket: 3, days: 95, yields: { rare: 1.5, fuel: 0.6 }, note: 'Volcanoes everywhere. Sulfur and rare elements.' },
-  'sol:jupiter:europa': { scan: 2, rocket: 3, days: 95, yields: { water: 3 }, note: 'An ocean of water under a shell of ice.' },
-  'sol:jupiter:ganymede': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 1.5 }, faction: 'outlaws', defense: 30, note: 'The largest moon. An outlaw mining colony has dug in here.' },
-  'sol:jupiter:callisto': { scan: 2, rocket: 3, days: 95, yields: { water: 2, metals: 0.8 }, note: 'An old, cratered ice moon. Quiet and safe.' },
-  'sol:saturn': { scan: 2, rocket: 4, days: 120, yields: { helium3: 4, fuel: 1 }, note: 'The ringed giant. Huge Helium-3 reserves.' },
-  'sol:saturn:titan': { scan: 2, rocket: 4, days: 125, yields: { fuel: 4, water: 1.5 }, faction: 'syndicate', defense: 120, note: 'Lakes of methane: endless fuel. The Titan Syndicate controls it.' },
-  'sol:uranus': { scan: 3, rocket: 4, days: 160, yields: { helium3: 3, water: 2 }, note: 'A cold ice giant tipped on its side.' },
-  'sol:neptune': { scan: 3, rocket: 4, days: 190, yields: { helium3: 3.5, rare: 0.8 }, note: 'The windiest world, at the edge of the solar system.' },
+  'sol:mars': { scan: 1, rocket: 2, days: 40, yields: { metals: 2, water: 1.5 }, note: 'Iron-rich red desert with frozen water under the surface.' },
+  'sol:venus': { scan: 1, rocket: 2, days: 35, yields: { fuel: 1.5, rare: 0.6 }, note: 'Crushing, poisonous air, but its clouds hold chemicals for fuel.' },
+  'sol:mercury': { scan: 2, rocket: 3, days: 60, yields: { metals: 3, rare: 1.2 }, note: 'A scorched metal world, rich in rare elements.' },
+  'sol:jupiter': { scan: 2, rocket: 3, days: 90, yields: { helium3: 3, fuel: 1 }, note: 'A gas giant. An orbital station can scoop up Helium-3.' },
+  'sol:jupiter:io': { scan: 3, rocket: 3, days: 95, yields: { rare: 1.5, fuel: 0.6 }, note: 'Volcanoes everywhere. Sulfur and rare elements.' },
+  'sol:jupiter:europa': { scan: 3, rocket: 3, days: 95, yields: { water: 3 }, note: 'An ocean of water under a shell of ice.' },
+  'sol:jupiter:ganymede': { scan: 3, rocket: 3, days: 95, yields: { water: 2, metals: 1.5 }, faction: 'outlaws', defense: 30, note: 'The largest moon. An outlaw mining colony has dug in here.' },
+  'sol:jupiter:callisto': { scan: 3, rocket: 3, days: 95, yields: { water: 2, metals: 0.8 }, note: 'An old, cratered ice moon. Quiet and safe.' },
+  'sol:saturn': { scan: 3, rocket: 4, days: 120, yields: { helium3: 4, fuel: 1 }, note: 'The ringed giant. Huge Helium-3 reserves.' },
+  'sol:saturn:titan': { scan: 3, rocket: 4, days: 125, yields: { fuel: 4, water: 1.5 }, faction: 'syndicate', defense: 120, note: 'Lakes of methane: endless fuel. The Titan Syndicate controls it.' },
+  'sol:uranus': { scan: 4, rocket: 4, days: 160, yields: { helium3: 3, water: 2 }, note: 'A cold ice giant tipped on its side.' },
+  'sol:neptune': { scan: 4, rocket: 4, days: 190, yields: { helium3: 3.5, rare: 0.8 }, note: 'The windiest world, at the edge of the solar system.' },
 };
 
 /* ------------------------------------------------------------------ factions */
@@ -227,5 +269,5 @@ export const ALIEN_FACTION_NAMES: readonly string[] = [
 /** Nearby stars used in Empire mode (ids from the catalogue) with their scan/rocket tier. */
 export const EMP_STAR_LIMIT_LY = 12;
 export function starTier(distanceLy: number): { scan: number; rocket: number } {
-  return distanceLy <= 6 ? { scan: 4, rocket: 5 } : { scan: 5, rocket: 6 };
+  return distanceLy <= 6 ? { scan: 5, rocket: 5 } : { scan: 6, rocket: 6 };
 }
