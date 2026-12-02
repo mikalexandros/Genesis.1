@@ -123,6 +123,18 @@ export interface SurfaceLayer extends Layer {
 /** Sodium-orange fringe of dim human city lights (relative to the bright LED core). */
 export const HUMAN_LIGHT_TONE: readonly [number, number, number] = [1.0, 0.86, 0.62];
 
+let noMap: THREE.DataTexture | null = null;
+/** Map uniforms with the layer switched off (uGeoParams.x = 0): the map code compiles in but never runs. */
+function noMapUniforms(): MapUniforms {
+  if (!noMap) {
+    noMap = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    noMap.magFilter = noMap.minFilter = THREE.NearestFilter;
+    noMap.generateMipmaps = false;
+    noMap.needsUpdate = true;
+  }
+  return { uGeoIds: { value: noMap }, uGeoData: { value: noMap }, uGeoParams: { value: new THREE.Vector4(0, 0, 1, 1) } };
+}
+
 /** `map`: uniforms of the world-map layer when this body carries it (solid hero views only). */
 export function createSurfaceLayer(renderer: THREE.WebGLRenderer, look: PlanetLook, detail: PlanetDetail, shared: SharedUniforms, map: MapUniforms | null = null): SurfaceLayer {
   const s: SurfaceLook = look.surface;
@@ -134,7 +146,10 @@ export function createSurfaceLayer(renderer: THREE.WebGLRenderer, look: PlanetLo
   if (look.atmosphere) defines.HAS_ATMO = 1;
   if (look.clouds) defines.HAS_CLOUDS = 1;
   if (look.rings) defines.HAS_RINGS = 1;
-  const geo = map && !s.gas && detail === 'hero' ? map : null;
+  // Earth's hero view always gets the map code (switched off by uGeoParams.x = 0 when there is no map, as in
+  // Empire mode). One program for every Earth close-up: the variant without HAS_GEO was only ever needed in
+  // Empire mode, and on Windows (ANGLE / Direct3D) compiling it hung the GPU right after "Start empire".
+  const geo = !s.gas && detail === 'hero' ? (map ?? (look.source === 'earth' ? noMapUniforms() : null)) : null;
   if (geo) defines.HAS_GEO = 1;
   if (look.source === 'solid' && !s.gas) defines.PROC_LIFE = 1;
   const own = {
