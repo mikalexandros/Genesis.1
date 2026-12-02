@@ -6,18 +6,18 @@
 import { hashString, nextFloat, nextRange } from '../../core/rng';
 import { KM_PER_AU } from '../../core/orbits';
 import { emit, boundLog, type EventInit } from '../systems/events';
-import type { BodyId, ClockView, GameEvent, GameState, SpeedLevel } from '../types';
+import type { BodyDescriptor, BodyId, ClockView, GameEvent, GameState, SpeedLevel } from '../types';
 import { CE_EPOCH_AGE } from '../types';
 import { getSystem, HOME_SYSTEM_ID } from '../universe';
 import { NEARBY_STARS } from '../universe/stars';
 import { PLANET_CLASSES } from '../planetary/catalogs';
 import {
   ALIEN_FACTION_NAMES, BUILDING_IDS, DAYS_PER_YEAR, ECON, EMPIRE_DAYS_PER_SECOND, EMP_BUILDINGS, EMP_RESEARCH, EMP_ROCKETS,
-  EMP_STAR_LIMIT_LY, EMP_TELESCOPES, RESOURCE_IDS, SOL_FACTIONS, SOL_SPECS, START, emptyResources, findResearch,
-  researchForRocket, researchForTelescope, resourceName, starTier,
+  EMP_STAR_LIMIT_LY, EMP_SUITS, EMP_TELESCOPES, ENV, RESOURCE_IDS, SOL_FACTIONS, SOL_SPECS, START, emptyResources, findResearch,
+  researchForRocket, researchForSuits, researchForTelescope, resourceName, starTier,
 } from './data';
 import type {
-  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpGoal, EmpMission, EmpPlanetInfo, EmpPlanetState,
+  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMission, EmpPlanetInfo, EmpPlanetState,
   EmpPlanetView, EmpResearchView, EmpResourceId, EmpResources, EmpStat, EmpireState,
 } from './types';
 
@@ -46,6 +46,71 @@ function className(cls: string): { name: string; description: string } {
   return c ? { name: c.name, description: c.description } : { name: 'World', description: '' };
 }
 
+const GAS_NAMES: Record<string, string> = {
+  N2: 'nitrogen', O2: 'oxygen', CO2: 'carbon dioxide', H2: 'hydrogen', He: 'helium', CH4: 'methane', Ar: 'argon',
+  SO2: 'sulfur dioxide', H2S: 'hydrogen sulfide', NH3: 'ammonia', H2O: 'water vapour', CO: 'carbon monoxide',
+};
+
+/**
+ * What a world is like for people: temperature, air, gravity, radiation, a 0–100 habitability score and the
+ * survival gear (EMP_SUITS level) colonists and soldiers need there. Giants are settled as orbital stations,
+ * so only their radiation counts (and a station always needs at least level 2).
+ */
+export function planetEnvironment(b: BodyDescriptor): EmpEnvironment {
+  const giant = b.class === 'gasGiant' || b.class === 'iceGiant';
+  const t = b.surface.meanTempC;
+  const g = b.gravityG;
+  const air = b.atmosphere;
+  const p = air?.pressureBar ?? 0;
+  const comp = air?.composition ?? {};
+  const rad = b.surface.radiationMSvYr;
+  const o2 = comp.O2 ?? 0;
+  const toxic = (comp.SO2 ?? 0) + (comp.H2S ?? 0) + (comp.NH3 ?? 0) + (comp.CO ?? 0) > 1e-5 || (comp.CO2 ?? 0) > 0.05;
+  const gases = Object.entries(comp).filter(([, v]) => (v ?? 0) >= 0.01).sort((a, c) => (c[1] ?? 0) - (a[1] ?? 0)).slice(0, 3).map(([k]) => GAS_NAMES[k] ?? k);
+  const atmosphere = p < 0.001 || !gases.length ? 'None' : `${p < ENV.thinAirBar ? 'Thin ' : ''}${gases.join(', ')}`.replace(/^./, (c) => c.toUpperCase());
+
+  const hz: EmpHazard[] = [];
+  const add = (id: EmpHazard['id'], text: string, level: number): void => { hz.push({ id, text, level }); };
+  if (giant) {
+    add('noSurface', 'No solid ground: only an orbital station', 2);
+  } else {
+    if (p < ENV.thinAirBar) add('noAir', p < 0.001 ? 'No air to breathe' : 'Air far too thin to breathe', 1);
+    else if (o2 < 0.15 || toxic) add('toxicAir', 'Air you cannot breathe', 1);
+    if (p > ENV.crushBar) add('pressure', `Crushing air pressure (${Math.round(p)}× Earth)`, 4);
+    if (t > ENV.extremeHotC) add('lava', `Molten surface (${Math.round(t)} °C)`, 5);
+    else if (t > ENV.veryHotC) add('greatHeat', `Scorching heat (${Math.round(t)} °C)`, 4);
+    else if (t > ENV.hotC) add('heat', `Very hot (${Math.round(t)} °C)`, 3);
+    if (t < ENV.deepColdC) add('deepCold', `Deep cold (${Math.round(t)} °C)`, 4);
+    else if (t < ENV.coldC) add('cold', `Freezing cold (${Math.round(t)} °C)`, 2);
+    if (g > ENV.heavyG) add('heavyGravity', `Heavy gravity (${g.toFixed(1)} g)`, 5);
+  }
+  if (rad > ENV.radDeadly) add('deadlyRadiation', 'Deadly radiation', 4);
+  else if (rad > ENV.radStrong) add('radiation', 'Strong radiation', 3);
+
+  let score = 100;
+  score -= Math.min(60, Math.abs(t - 15) * 0.35);
+  if (giant) score -= 50;
+  else {
+    if (p < ENV.thinAirBar) score -= 30;
+    else if (o2 < 0.15 || toxic) score -= 15;
+    if (p > ENV.crushBar) score -= 30;
+    score -= Math.min(30, Math.abs(g - 1) * 20);
+  }
+  if (rad > ENV.radDeadly) score -= 40;
+  else if (rad > ENV.radStrong) score -= 20;
+  else if (rad > 50) score -= 5;
+  const habitability = Math.max(0, Math.min(100, Math.round(score)));
+  return {
+    tempC: Math.round(t), gravityG: Math.round(g * 100) / 100, pressureBar: Math.round(p * 1000) / 1000, atmosphere,
+    radiationMSvYr: Math.round(rad),
+    radiationText: rad > ENV.radDeadly ? 'Deadly' : rad > ENV.radStrong ? 'Strong' : rad > 50 ? 'Moderate' : 'Low',
+    habitability,
+    habitabilityText: habitability >= 85 ? 'Like Earth' : habitability >= 60 ? 'Livable with help' : habitability >= 25 ? 'Hostile' : 'Deadly',
+    hazards: hz,
+    suitLevel: hz.reduce((m, h) => Math.max(m, h.level), 0),
+  };
+}
+
 /** Every planet Empire mode knows about (discovered or not) for a seed. Cached. */
 export function catalogue(seed: string): Catalogue {
   const hit = CATALOGUES.get(seed);
@@ -72,6 +137,7 @@ export function catalogue(seed: string): Catalogue {
       distanceText: b.id === EARTH ? 'Home' : b.kind === 'moon' && b.parentId === EARTH ? '384,400 km' : `${au < 1 ? au.toFixed(2) : au.toFixed(1)} AU`,
       baseTravelDays: spec.days, yields: Object.fromEntries(Object.entries(spec.yields).map(([k, v]) => [k, round1((v as number) * 0.5)])), faction: spec.faction ?? null, startDefense: spec.defense ?? 0,
       giant: b.class === 'gasGiant' || b.class === 'iceGiant', habitable: b.id === EARTH,
+      env: b.id === EARTH ? { ...planetEnvironment(b), hazards: [], suitLevel: 0 } : planetEnvironment(b),
     });
   }
 
@@ -124,7 +190,7 @@ export function catalogue(seed: string): Catalogue {
         baseTravelDays: Math.round(150 + star.distanceLy * 20 + k * 3), yields,
         faction: ownedByFaction ? factionId : null,
         startDefense: ownedByFaction ? Math.round(base * (1 + h01(`${seed}|def|${b.id}`) * 1.4)) : 0,
-        giant, habitable: false,
+        giant, habitable: false, env: planetEnvironment(b),
       });
     });
     // A faction with no solid world to hold has nothing to defend.
@@ -197,9 +263,10 @@ export function stat(emp: EmpireState, id: EmpStat): number {
   for (const rid of emp.research.done) {
     const e = findResearch(rid)?.effects[id];
     if (e === undefined) continue;
-    v = id === 'telescope' || id === 'rocket' || id === 'shipyard' ? Math.max(v, e) : v + e;
+    v = id === 'telescope' || id === 'rocket' || id === 'shipyard' || id === 'suits' ? Math.max(v, e) : v + e;
   }
-  if (id === 'rocket') return Math.max(1, v);
+  // Chemical rockets and simple space suits are known from the start.
+  if (id === 'rocket' || id === 'suits') return Math.max(1, v);
   return v;
 }
 
@@ -370,10 +437,11 @@ export function stepDay(state: GameState, emp: EmpireState, out: GameEvent[]): v
     emp.research.done.push(act.id);
     const def = findResearch(act.id);
     if (def) {
-      const big = def.effects.rocket !== undefined || def.effects.telescope !== undefined;
+      const big = def.effects.rocket !== undefined || def.effects.telescope !== undefined || def.effects.suits !== undefined;
       const cons: string[] = [];
       if (def.effects.rocket !== undefined) cons.push(`You can now reach ${EMP_ROCKETS.find((r) => r.tier === def.effects.rocket)?.reach ?? 'further'}.`);
       if (def.effects.telescope !== undefined) cons.push(`Your telescopes will now find ${EMP_TELESCOPES.find((t) => t.level === def.effects.telescope)?.sees ?? 'more'}.`);
+      if (def.effects.suits !== undefined) cons.push(`Our people can now survive ${EMP_SUITS.find((t) => t.level === def.effects.suits)?.protects ?? 'harsher worlds'}.`);
       if (def.effects.shipyard) cons.push('The Shipyard can now be built (Upgrades → Military).');
       ev(state, out, { kind: 'tech', severity: big ? 'major' : 'notable', icon: def.icon, title: `Research complete: ${def.name}`, text: def.description, consequences: cons });
     }
@@ -430,7 +498,9 @@ function discover(state: GameState, emp: EmpireState, p: EmpPlanetInfo, out: Gam
   const firstOfSystem = !Object.keys(emp.planets).some((id) => id !== p.id && planetInfo(state.seed, id)?.systemId === p.systemId);
   const cons = [`Resources: ${yieldText(p.yields) || 'none worth mining'}.`];
   const rocket = stat(emp, 'rocket');
+  cons.unshift(`${p.env.tempC} °C · ${p.env.gravityG} g · air: ${p.env.atmosphere.toLowerCase()} · habitability ${p.env.habitability}/100 (${p.env.habitabilityText.toLowerCase()}).`);
   if (p.rocketTier > rocket) cons.push(`Too far for our rockets: needs the ${EMP_ROCKETS.find((r) => r.tier === p.rocketTier)?.name}.`);
+  if (p.env.suitLevel > stat(emp, 'suits')) cons.push(`Too dangerous for our people: needs ${EMP_SUITS.find((x) => x.level === p.env.suitLevel)?.name}.`);
   if (f) cons.push(`Held by the ${f.name} (strength ${Math.round(p.startDefense)}).`);
   ev(state, out, {
     kind: 'discovery', severity: f && !Object.keys(emp.planets).some((id) => id !== p.id && planetInfo(state.seed, id)?.faction === f.id) ? 'major' : firstOfSystem && p.systemId !== HOME_SYSTEM_ID ? 'major' : 'notable', icon: 'planet',
@@ -639,6 +709,17 @@ function reachNote(emp: EmpireState, info: EmpPlanetInfo): string | null {
   return `Needs the ${rocket?.name ?? 'a better rocket'}${research ? ` (research “${research.name}”)` : ''}. We have the ${EMP_ROCKETS.find((r) => r.tier === have)?.name}.`;
 }
 
+/** Why people cannot survive on a world yet (null = our survival gear is good enough). */
+function suitNote(emp: EmpireState, info: EmpPlanetInfo): string | null {
+  const have = stat(emp, 'suits');
+  const need = info.env.suitLevel;
+  if (need <= have) return null;
+  const gear = EMP_SUITS.find((x) => x.level === need);
+  const research = researchForSuits(need);
+  const why = info.env.hazards.filter((h) => h.level > have).map((h) => h.text.toLowerCase()).join(', ');
+  return `Too dangerous: ${why}. Needs ${gear?.name ?? 'better survival gear'}${research ? ` (research “${research.name}”)` : ''}.`;
+}
+
 function colonizeBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
   const p = emp.planets[info.id];
   if (!p) return 'Not discovered yet.';
@@ -647,6 +728,8 @@ function colonizeBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
   if (emp.missions.some((m) => m.target === info.id)) return 'A ship is already on its way.';
   const reach = reachNote(emp, info);
   if (reach) return reach;
+  const suits = suitNote(emp, info);
+  if (suits) return suits;
   const cost = colonyCost(info);
   if (emp.money < cost.money) return 'Not enough money.';
   const res = missingResources(emp, cost.resources);
@@ -678,6 +761,8 @@ function attackBlock(emp: EmpireState, info: EmpPlanetInfo): string | null {
   if (emp.missions.some((m) => m.target === info.id && m.kind === 'attack')) return 'An attack is already on its way.';
   const reach = reachNote(emp, info);
   if (reach) return reach;
+  const suits = suitNote(emp, info);
+  if (suits) return suits.replace('Too dangerous:', 'Too dangerous for our soldiers:');
   if (emp.soldiers < 1000 && emp.warships < 1) return 'No army at home: build Barracks first.';
   return null;
 }
@@ -706,6 +791,7 @@ export function economyView(state: GameState): EmpEconomyView | null {
   const inc = income(emp);
   const tel = stat(emp, 'telescope');
   const rk = stat(emp, 'rocket');
+  const su = stat(emp, 'suits');
   return {
     incomePerDay: inc.total, taxes: inc.taxes, factories: inc.factories, colonies: inc.colonies, upkeep: inc.upkeep,
     xpPerDay: xpPerDay(emp), populationCap: populationCap(emp), resourcesPerDay: resourcesPerDay(state.seed, emp),
@@ -720,6 +806,8 @@ export function economyView(state: GameState): EmpEconomyView | null {
     nextTelescope: EMP_TELESCOPES.find((t) => t.level === tel + 1) ?? null,
     rocket: EMP_ROCKETS.find((r) => r.tier === rk) ?? EMP_ROCKETS[0],
     nextRocket: EMP_ROCKETS.find((r) => r.tier === rk + 1) ?? null,
+    suits: EMP_SUITS.find((x) => x.level === su) ?? EMP_SUITS[1],
+    nextSuits: EMP_SUITS.find((x) => x.level === su + 1) ?? null,
     owned: ownedIds(emp).length,
     discovered: Object.keys(emp.planets).length,
   };
@@ -794,6 +882,7 @@ export function planetView(state: GameState, id: BodyId): EmpPlanetView | null {
     info, state: p, status,
     ownerName: id === EARTH ? 'Home world' : p.owner === 'player' ? 'Yours' : faction ? faction.name : 'Nobody',
     reachable: reach === null, reachNote: reach, travelDays: travelDays(emp, info),
+    survivable: suitNote(emp, info) === null, suitNote: suitNote(emp, info),
     colonize: colonizeV, attack: attackV, mission,
   };
 }
@@ -837,19 +926,24 @@ export function goal(state: GameState): EmpGoal | null {
   if (!emp) return null;
   const done = (id: string): boolean => emp.research.done.includes(id) || emp.research.active?.id === id;
   if (emp.buildings.factory === 0) return { title: 'Build a factory', text: 'Factories earn money every day. Open Upgrades and buy one.', panel: 'upgrades' };
-  if (!emp.research.done.length && !emp.research.active) return { title: 'Start research', text: 'XP comes in every day. Open Research and pick a project, e.g. Improved telescopes.', panel: 'research' };
+  if (!emp.research.done.length && !emp.research.active) return { title: 'Build a telescope', text: 'Only the Moon can be seen with the naked eye. Research the Observatory telescope to find Mars and Venus.', panel: 'research' };
   const moon = emp.planets['sol:earth:moon'];
   if (moon && moon.owner === 'none' && !emp.missions.some((m) => m.target === 'sol:earth:moon')) return { title: 'Colonize the Moon', text: 'Our rockets can reach the Moon. It gives Helium-3. Open Planets → Moon → Colonize.', panel: 'planets', planet: 'sol:earth:moon' };
   if (emp.buildings.lab === 0) return { title: 'Build a research lab', text: 'Labs give more XP, so research goes faster.', panel: 'upgrades' };
+  if (!done('s-tel0')) return { title: 'Build a telescope', text: 'Research the Observatory telescope to find Mars and Venus. Research → Space.', panel: 'research' };
   if (!done('s-rkt2')) return { title: 'Research the Mk II rocket', text: 'It reaches Mars and Venus. Research → Space.', panel: 'research' };
   if (emp.buildings.barracks === 0) return { title: 'Build barracks', text: 'Soldiers protect your colonies and conquer planets. Upgrades → Military.', panel: 'upgrades' };
   const mars = emp.planets['sol:mars'];
-  if (mars && mars.owner === 'none' && stat(emp, 'rocket') >= 2 && !emp.missions.some((m) => m.target === 'sol:mars')) return { title: 'Colonize Mars', text: 'Mars gives metals and water.', panel: 'planets', planet: 'sol:mars' };
+  if (mars && mars.owner === 'none' && stat(emp, 'rocket') >= 2 && stat(emp, 'suits') < 2 && !done('l-suit2')) return { title: 'Research heated suits', text: 'Mars is freezing and has almost no air. Research Heated suits and habitats first.', panel: 'research' };
+  if (mars && mars.owner === 'none' && stat(emp, 'rocket') >= 2 && stat(emp, 'suits') >= 2 && !emp.missions.some((m) => m.target === 'sol:mars')) return { title: 'Colonize Mars', text: 'Mars gives metals and water.', panel: 'planets', planet: 'sol:mars' };
   if (!done('s-tel1')) return { title: 'Look further', text: 'Research Improved telescopes to find new planets.', panel: 'research' };
   if (!done('s-rkt3')) return { title: 'Build a nuclear rocket', text: 'Research the Mk III rocket (needs Helium-3 from the Moon) to reach Jupiter.', panel: 'research' };
-  const enemy = planetViews(state).find((v) => v.status === 'enemy' && v.reachable);
+  const blocked = planetViews(state).find((v) => (v.status === 'enemy' || v.status === 'free') && v.reachable && !v.survivable);
+  const nextSuits = researchForSuits(stat(emp, 'suits') + 1);
+  const enemy = planetViews(state).find((v) => v.status === 'enemy' && v.reachable && v.survivable);
   if (enemy) return { title: `Conquer ${enemy.info.name}`, text: `Held by ${enemy.ownerName} (strength ${Math.round(enemy.state.defense)}). Build up your army, then attack.`, panel: 'planets', planet: enemy.info.id };
-  const free = planetViews(state).find((v) => v.status === 'free' && v.reachable);
+  const free = planetViews(state).find((v) => v.status === 'free' && v.reachable && v.survivable);
+  if (!enemy && !free && blocked && nextSuits && !done(nextSuits.id)) return { title: `Research ${nextSuits.name}`, text: `${blocked.info.name} is in reach, but too dangerous for our people. ${nextSuits.description}`, panel: 'research' };
   if (free) return { title: `Colonize ${free.info.name}`, text: 'More colonies mean more money and resources.', panel: 'planets', planet: free.info.id };
   const nextRocket = researchForRocket(stat(emp, 'rocket') + 1);
   if (nextRocket && !done(nextRocket.id)) return { title: `Research ${nextRocket.name}`, text: nextRocket.description, panel: 'research' };

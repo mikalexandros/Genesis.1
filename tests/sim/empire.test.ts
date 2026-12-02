@@ -39,13 +39,57 @@ describe('Empire mode', () => {
     expect(Object.keys(b.empire!.planets).sort()).toEqual(Object.keys(a.empire!.planets).sort());
   });
 
-  it('starts with only the nearest worlds discovered; the rest stay hidden', () => {
+  it('starts with only Earth and the Moon; a telescope is needed for anything else', () => {
     const s = newEmpire();
     const found = sim.empire.planetViews(s).map((v) => v.info.id).sort();
-    expect(found).toEqual(['sol:earth', 'sol:earth:moon', 'sol:mars', 'sol:venus']);
+    expect(found).toEqual(['sol:earth', 'sol:earth:moon']);
     expect(sim.empire.knowledge(s, 'sol:jupiter')).toBe(0);
-    expect(sim.empire.knowledge(s, 'sol:mars')).toBe(3);
+    expect(sim.empire.knowledge(s, 'sol:mars')).toBe(0);
     expect(sim.empire.viewableSystems(s)).toEqual(['sol']);
+    days(s, 100);
+    expect(s.empire!.planets['sol:mars']).toBeUndefined(); // no telescope, no discoveries
+    s.empire!.xp = 1000;
+    expect(sim.empire.startResearch(s, 's-tel0').ok).toBe(true);
+    days(s, 40);
+    expect(s.empire!.planets['sol:mars']).toBeDefined();
+    expect(s.empire!.planets['sol:venus']).toBeDefined();
+    expect(s.empire!.planets['sol:mercury']).toBeUndefined();
+    expect(sim.empire.knowledge(s, 'sol:mars')).toBe(3);
+  });
+
+  it('every world shows its environment and the survival gear it needs', () => {
+    const s = newEmpire();
+    const env = (id: string) => sim.empire.planetInfo(s.seed, id)!.env;
+    expect(env('sol:earth')).toMatchObject({ habitabilityText: 'Like Earth', suitLevel: 0 });
+    expect(env('sol:earth:moon').suitLevel).toBe(1);
+    expect(env('sol:mars').tempC).toBeLessThan(-40);
+    expect(env('sol:mars').suitLevel).toBe(2);
+    expect(env('sol:mercury').suitLevel).toBe(3);
+    expect(env('sol:venus').suitLevel).toBe(4);
+    expect(env('sol:venus').hazards.map((h) => h.id)).toEqual(expect.arrayContaining(['pressure', 'greatHeat']));
+    expect(env('sol:saturn:titan').suitLevel).toBe(4);
+    expect(env('sol:jupiter:ganymede').suitLevel).toBe(3);
+    for (const id of ['sol:mars', 'sol:venus', 'sol:earth:moon']) expect(env(id).habitability).toBeLessThan(env('sol:earth').habitability);
+  });
+
+  it('a planet in reach cannot be colonized or attacked without strong enough suits', () => {
+    const s = newEmpire();
+    const e = s.empire!;
+    e.money = 1e6;
+    e.resources = { metals: 1e4, fuel: 1e4, water: 1e4, helium3: 1e4, rare: 1e4, exotics: 0 };
+    e.research.done.push('s-tel0', 's-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    days(s, 150);
+    const mars = sim.empire.planetView(s, 'sol:mars')!;
+    expect(mars.reachable).toBe(true);
+    expect(mars.survivable).toBe(false);
+    expect(sim.empire.colonize(s, 'sol:mars').error).toMatch(/Heated suits/);
+    e.soldiers = 2_000_000;
+    expect(sim.empire.attack(s, 'sol:jupiter:ganymede').error).toMatch(/Radiation shielding/);
+    e.research.done.push('l-suit2');
+    expect(sim.empire.colonize(s, 'sol:mars').ok).toBe(true);
+    expect(sim.empire.attack(s, 'sol:jupiter:ganymede').ok).toBe(false);
+    e.research.done.push('l-suit3');
+    expect(sim.empire.attack(s, 'sol:jupiter:ganymede').ok).toBe(true);
   });
 
   it('buys upgrades with money and costs rise per level', () => {
@@ -65,6 +109,8 @@ describe('Empire mode', () => {
     const s = newEmpire();
     s.empire!.xp = 1000;
     expect(sim.empire.startResearch(s, 's-rkt3').ok).toBe(false); // needs Mk II first
+    expect(sim.empire.startResearch(s, 's-tel1').ok).toBe(false); // needs the observatory first
+    s.empire!.research.done.push('s-tel0');
     const r = sim.empire.startResearch(s, 's-tel1');
     expect(r.ok).toBe(true);
     expect(sim.empire.startResearch(s, 'e-automation').ok).toBe(false); // one at a time
@@ -79,6 +125,8 @@ describe('Empire mode', () => {
   it('rockets gate travel: Mars needs the Mk II rocket, which needs resources', () => {
     const s = newEmpire();
     s.empire!.money = 1e6;
+    s.empire!.research.done.push('s-tel0', 'l-suit2');
+    days(s, 20);
     expect(sim.empire.colonize(s, 'sol:mars').ok).toBe(false);
     expect(sim.empire.planetView(s, 'sol:mars')!.reachNote).toMatch(/Mk II/);
     s.empire!.xp = 1e4;
@@ -98,7 +146,7 @@ describe('Empire mode', () => {
   it('a strong army conquers an enemy planet; a weak one loses', () => {
     const win = newEmpire();
     const e = win.empire!;
-    e.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    e.research.done.push('s-tel0', 's-tel1', 's-tel2', 's-rkt2', 's-rkt3', 'l-suit2', 'l-suit3');
     days(win, 120);
     expect(e.planets['sol:jupiter:ganymede']?.owner).toBe('outlaws');
     e.soldiers = 2_000_000;
@@ -110,7 +158,7 @@ describe('Empire mode', () => {
 
     const lose = newEmpire();
     const l = lose.empire!;
-    l.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    l.research.done.push('s-tel0', 's-tel1', 's-tel2', 's-rkt2', 's-rkt3', 'l-suit2', 'l-suit3');
     days(lose, 120);
     l.soldiers = 1000;
     const def = l.planets['sol:jupiter:ganymede'].defense;
@@ -145,7 +193,7 @@ describe('Empire mode', () => {
   it('a long game stays sane: progress over years, no runaway numbers', () => {
     const s = newEmpire('long');
     const E = sim.empire;
-    const order = ['s-tel1', 's-rkt2', 'e-automation', 'm-training', 's-tel2', 'm-warships', 's-rkt3', 'e-urban', 'e-mining', 'm-armor', 's-tel3', 'e-science', 'm-lasers', 's-rkt4'];
+    const order = ['s-tel0', 'l-suit2', 's-tel1', 's-rkt2', 'e-automation', 'm-training', 's-tel2', 'm-warships', 's-rkt3', 'l-suit3', 'e-urban', 'e-mining', 'm-armor', 's-tel3', 'e-science', 'm-lasers', 's-rkt4'];
     for (let d = 0; d < 365 * 3; d++) {
       sim.advance(s, DAY);
       const e = s.empire!;
@@ -197,7 +245,7 @@ describe('Empire mode', () => {
   it('an enemy planet under attack is still shown as an enemy with its strength', () => {
     const s = newEmpire();
     const e = s.empire!;
-    e.research.done.push('s-tel1', 's-tel2', 's-rkt2', 's-rkt3');
+    e.research.done.push('s-tel0', 's-tel1', 's-tel2', 's-rkt2', 's-rkt3', 'l-suit2', 'l-suit3');
     days(s, 120);
     e.soldiers = 100_000;
     expect(sim.empire.attack(s, 'sol:jupiter:ganymede').ok).toBe(true);

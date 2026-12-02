@@ -57,7 +57,7 @@ export function EmpUpgradesPanel({ onClose }: { onClose: () => void }) {
 /* ================================================================== Research */
 
 const BRANCHES = [
-  { id: 'space', label: 'Space', icon: 'rocket', intro: 'Telescopes find new planets. Rockets reach them.' },
+  { id: 'space', label: 'Space', icon: 'rocket', intro: 'Telescopes find new planets. Rockets reach them. Suits keep your people alive there.' },
   { id: 'military', label: 'Military', icon: 'military', intro: 'Stronger soldiers, warships and defence.' },
   { id: 'economy', label: 'Economy', icon: 'trade', intro: 'More money, more XP, more resources.' },
 ] as const;
@@ -154,6 +154,12 @@ function ReachCards({ ctx }: { ctx: EmpireCtx }) {
         <small>Reaches {econ.rocket.reach}.</small>
         {econ.nextRocket && <small class="gx-emp-next">Next: {econ.nextRocket.name} → {econ.nextRocket.reach}</small>}
       </div>
+      <div class="gx-emp-reach__card is-wide">
+        <span class="gx-label"><Icon id="shield" size={12} />Survival gear</span>
+        <strong>{econ.suits.name}</strong>
+        <small>Protects against {econ.suits.protects}.</small>
+        {econ.nextSuits && <small class="gx-emp-next">Next: {econ.nextSuits.name} → {econ.nextSuits.protects}</small>}
+      </div>
     </div>
   );
 }
@@ -199,12 +205,13 @@ export function EmpPlanetsPanel({ onClose }: { onClose: () => void }) {
                     <span class={`gx-emp-planet__dot ${STATUS[v.status].cls}`} aria-hidden="true" />
                     <span class="gx-emp-planet__main">
                       <strong>{v.info.name}</strong>
-                      <small>{v.info.className}{v.info.systemId === 'sol' && v.status !== 'home' ? ` · ${v.info.distanceText}` : ''}</small>
+                      <small>{v.info.className}{v.info.systemId === 'sol' && v.status !== 'home' ? ` · ${v.info.distanceText}` : ''} · {v.info.env.tempC} °C · <span class={habTone(v.info.env.habitability)}>{v.info.env.habitabilityText}</span></small>
                     </span>
                     <span class="gx-emp-planet__side">
                       <span class={`gx-emp-chip ${STATUS[v.status].cls}`}>{STATUS[v.status].label}</span>
                       {v.mission?.kind === 'attack' && <span class="gx-emp-chip is-enroute">Attacking</span>}
                       {!v.reachable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="lock" size={10} />Too far</span>}
+                      {v.reachable && !v.survivable && v.status !== 'home' && v.status !== 'owned' && <span class="gx-emp-chip is-far"><Icon id="shield" size={10} />Too dangerous</span>}
                     </span>
                     <Icon id="chevron" size={14} />
                   </button>
@@ -240,6 +247,8 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
           {v.status === 'enemy' && <div class="gx-fact"><dt>Enemy strength</dt><dd class="gx-neg">{power(v.state.defense)}</dd></div>}
         </dl>
 
+        <EnvironmentBox v={v} ctx={ctx} />
+
         <Section title="Resources" aside={<span class="gx-dim">per day once it is yours</span>}>
           {Object.values(i.yields).some((n) => (n ?? 0) > 0) ? <ResourceList need={i.yields} perDay /> : <p class="gx-muted">Nothing worth mining.</p>}
         </Section>
@@ -269,7 +278,7 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
             <p class="gx-muted">A colony earns money every day and mines this planet's resources.</p>
             <div class="gx-emp-cost"><span class="gx-label">Cost</span><strong class={emp.money < v.colonize.money ? 'gx-neg' : ''}>{money(v.colonize.money)}</strong><ResourceList need={v.colonize.resources} have={emp.resources} /></div>
             <div class="gx-emp-act">
-              {v.colonize.reason && v.reachable && <span class="gx-emp-why">{v.colonize.reason}</span>}
+              {v.colonize.reason && v.reachable && v.survivable && <span class="gx-emp-why">{v.colonize.reason}</span>}
               <button type="button" class="gx-btn is-primary" disabled={!v.colonize.ok} onClick={() => app.empireAct((s) => app.sim.empire.colonize(s, i.id))}><Icon id="rocket" size={14} />Send colony ship</button>
             </div>
           </Section>
@@ -278,6 +287,41 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         {v.attack && !v.mission && <AttackBox v={v} ctx={ctx} />}
       </div>
     </>
+  );
+}
+
+function habTone(h: number): string {
+  return h >= 85 ? 'gx-pos' : h >= 60 ? 'gx-warn' : 'gx-neg';
+}
+
+/** Temperature, air, gravity, radiation, habitability and the survival gear the world needs. */
+function EnvironmentBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
+  const e = v.info.env;
+  const ours = v.status === 'home' || v.status === 'owned';
+  return (
+    <Section title="Environment" aside={<span class={habTone(e.habitability)}>{e.habitabilityText}</span>}>
+      <dl class="gx-facts">
+        <div class="gx-fact"><dt>Temperature</dt><dd>{e.tempC} °C</dd></div>
+        <div class="gx-fact"><dt>Gravity</dt><dd>{e.gravityG.toFixed(2)} g</dd></div>
+        <div class="gx-fact"><dt>Air</dt><dd>{e.atmosphere}{e.pressureBar >= 0.001 && !v.info.giant ? ` · ${e.pressureBar < 10 ? e.pressureBar.toFixed(2) : Math.round(e.pressureBar)} bar` : ''}</dd></div>
+        <div class="gx-fact"><dt>Radiation</dt><dd class={e.radiationText === 'Deadly' || e.radiationText === 'Strong' ? 'gx-neg' : ''}>{e.radiationText}</dd></div>
+      </dl>
+      <div class="gx-kv"><span>Habitability</span><strong class={habTone(e.habitability)}>{e.habitability} / 100</strong></div>
+      <Bar value={e.habitability / 100} tone={e.habitability >= 85 ? 'pos' : e.habitability >= 60 ? 'warn' : 'neg'} />
+      {e.hazards.length > 0 && (
+        <ul class="gx-emp-hazards">
+          {e.hazards.map((h) => <li key={h.id}><Icon id="disaster" size={12} />{h.text}</li>)}
+        </ul>
+      )}
+      {!ours && (v.survivable ? (
+        <p class="gx-pos gx-emp-line"><Icon id="check" size={13} /> Our {ctx.econ.suits.name.toLowerCase()} protect colonists and soldiers here.</p>
+      ) : (
+        <div class="gx-emp-far">
+          <p class="gx-warn gx-emp-line"><Icon id="lock" size={13} /> {v.suitNote}</p>
+          <button type="button" class="gx-btn is-small" onClick={() => openResearch('space')}><Icon id="shield" size={13} />Open suit research</button>
+        </div>
+      ))}
+    </Section>
   );
 }
 
@@ -296,7 +340,7 @@ function AttackBox({ v, ctx }: { v: EmpPlanetView; ctx: EmpireCtx }) {
       <Bar value={a.chance} tone={pct >= 70 ? 'pos' : pct >= 40 ? 'warn' : 'neg'} />
       <p class="gx-muted">The whole army at home goes. Survivors come back after the battle.</p>
       <div class="gx-emp-act">
-        {a.reason && v.reachable && <span class="gx-emp-why">{a.reason}</span>}
+        {a.reason && v.reachable && v.survivable && <span class="gx-emp-why">{a.reason}</span>}
         {!a.reason && pct < 50 && <span class="gx-emp-why">Risky: build more soldiers or warships first.</span>}
         <button type="button" class="gx-btn is-danger" disabled={!a.ok} onClick={() => app.empireAct((s) => app.sim.empire.attack(s, v.info.id))}><Icon id="military" size={14} />Attack</button>
       </div>
