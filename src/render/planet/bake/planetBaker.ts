@@ -37,14 +37,17 @@ interface Sizes {
 function sizesFor(ctx: RenderContext, detail: PlanetDetail): { coarse: Sizes | null; full: Sizes } {
   const max = ctx.renderer.capabilities.maxCubemapSize;
   const cap = (n: number) => Math.min(n, max);
+  const hw = !!ctx.hardwareGpu;
   if (detail === 'low') {
-    const n = ctx.quality === 'low' ? 128 : ctx.quality === 'medium' ? 192 : 256;
+    const n = hw ? 256 : ctx.quality === 'low' ? 128 : ctx.quality === 'medium' ? 192 : 256;
     return { coarse: null, full: { maps: n, clouds: 128, ss: 1 } };
   }
+  // A hardware GPU gets one step sharper maps at every level (same shaders and the same SS define, only larger
+  // targets, so nothing new to compile; the full bake stays time-sliced). Software WebGL keeps the small sizes.
   const full: Sizes =
-    ctx.quality === 'low' ? { maps: 512, clouds: 512, ss: 1 }
-    : ctx.quality === 'medium' ? { maps: 1024, clouds: 1024, ss: 1 }
-    : ctx.quality === 'high' ? { maps: 2048, clouds: 1024, ss: 1 }
+    ctx.quality === 'low' ? (hw ? { maps: 1024, clouds: 1024, ss: 1 } : { maps: 512, clouds: 512, ss: 1 })
+    : ctx.quality === 'medium' ? (hw ? { maps: 2048, clouds: 1024, ss: 1 } : { maps: 1024, clouds: 1024, ss: 1 })
+    : ctx.quality === 'high' ? (hw ? { maps: 2048, clouds: 2048, ss: 1 } : { maps: 2048, clouds: 1024, ss: 1 })
     : { maps: 2048, clouds: 2048, ss: 2 };
   return { coarse: { maps: 128, clouds: 128, ss: 1 }, full: { maps: cap(full.maps), clouds: cap(full.clouds), ss: full.ss } };
 }

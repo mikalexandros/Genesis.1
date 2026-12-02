@@ -30,6 +30,8 @@ export interface RenderContext {
   assetBase: string;
   /** World-map layer of the home world; the hero view of `map.bodyId` draws it. Absent in tools that have none. */
   map?: MapLayer;
+  /** A real GPU (not software WebGL): planets bake sharper maps at every quality level. */
+  hardwareGpu?: boolean;
 }
 
 /* ------------------------------------------------------------------ planets (src/render/planet) */

@@ -37,7 +37,7 @@ import { Controls } from './controls';
 import { pickBody, resetLabels, updateLabels } from './labels';
 import { GalaxyMode } from './galaxyMode';
 import { type FrameCounters, FramePipeline, ScaledPass } from './pipeline';
-import { type DeviceProbe, type QualitySettings, lowerQuality, noteGpuReset, postFxOf, recentGpuReset, resolvePreference, resolveQuality } from './quality';
+import { type DeviceProbe, type QualitySettings, isHardwareGpu, lowerQuality, noteGpuReset, postFxOf, recentGpuReset, resolvePreference, resolveQuality } from './quality';
 import { type EngineFactories, type SceneDescription, SceneManager } from './scene';
 import { SystemModel } from './system-model';
 import { clamp, expStep } from './vec';
@@ -203,6 +203,7 @@ export class Engine implements EngineHost {
   private viewMode: 'system' | 'galaxy' = 'system';
   private lastGalaxyClick: { t: number; id: SystemId } | null = null;
   private probe: DeviceProbe | null = null;
+  private hardwareGpu = false;
   /** Seconds the smoothed frame time has stayed too slow ('auto' steps the level down after a while). */
   private slowSeconds = 0;
   private contextLost = false;
@@ -218,17 +219,17 @@ export class Engine implements EngineHost {
     this.preference = opts.quality;
     this.qualityOverrides = opts.qualityOverrides;
     this.pipeline = new FramePipeline(opts.canvas, resolveQuality(resolved.level, opts.qualityOverrides));
-    if (opts.quality === 'auto') {
-      // 'auto' needs the GPU: probe the context the pipeline just made, then settle on a level.
-      this.probe = probeDevice(this.pipeline.renderer, opts.canvas);
-      resolved = resolvePreference('auto', this.probe);
-      this.pipeline.setQuality(resolveQuality(resolved.level, opts.qualityOverrides));
-    }
+    // Probe the context the pipeline just made: 'auto' settles its level from it, and every level uses it to
+    // give hardware GPUs sharper planet maps.
+    this.probe = probeDevice(this.pipeline.renderer, opts.canvas);
+    this.hardwareGpu = isHardwareGpu(this.probe);
+    if (opts.quality === 'auto') resolved = resolvePreference('auto', this.probe);
+    this.pipeline.setQuality(resolveQuality(resolved.level, opts.qualityOverrides, this.hardwareGpu));
     this.quality = resolved.level;
     this.qualityReason = resolved.reason;
     const assetBase = opts.assetBase ?? defaultAssetBase();
     this.map = new MapLayer(assetBase);
-    this.ctx = { renderer: this.pipeline.renderer, quality: this.quality, assetBase, map: this.map };
+    this.ctx = { renderer: this.pipeline.renderer, quality: this.quality, assetBase, map: this.map, hardwareGpu: this.hardwareGpu };
     this.passes = [this.background, this.systemPass, this.localPass];
     this.localPass.enabled = false;
     this.rig.setViewport(this.pipeline.cssWidth, this.pipeline.cssHeight);
@@ -303,13 +304,13 @@ export class Engine implements EngineHost {
   }
 
   private currentSettings(): QualitySettings {
-    return resolveQuality(this.quality, this.qualityOverrides);
+    return resolveQuality(this.quality, this.qualityOverrides, this.hardwareGpu);
   }
 
   private applyLevel(q: QualityLevel): void {
     if (q === this.quality) return;
     this.quality = q;
-    this.pipeline.setQuality(resolveQuality(q, this.qualityOverrides));
+    this.pipeline.setQuality(resolveQuality(q, this.qualityOverrides, this.hardwareGpu));
     this.ctx.quality = q;
     // Views size their bakes from the quality level at creation: recreate them on the next frame.
     this.viewsStale = true;
