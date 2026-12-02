@@ -181,7 +181,7 @@ export const NL_EMPIRE: Readonly<Record<string, string>> = {
   Shipyard: 'Scheepswerf',
   'Planetary defence': 'Planeetverdediging',
   'Room for 400 million more people. More people pay more taxes.': 'Ruimte voor 400 miljoen extra mensen. Meer mensen betalen meer belasting.',
-  '+$20 income per day.': '+$20 inkomen per dag.',
+  '+$2.5B income per day.': '+$2,5 mld inkomen per dag.',
   '+2 XP per day for research.': '+2 XP per dag voor onderzoek.',
   '+15 % resources from every planet you own.': '+15 % grondstoffen van elke planeet die je hebt.',
   'Trains 250 soldiers per day, up to 20,000 more soldiers.': 'Traint 250 soldaten per dag, tot 20.000 soldaten extra.',
@@ -413,6 +413,12 @@ export function trAir(text: string): string {
 
 type Pattern = readonly [RegExp, (g: string[]) => string];
 
+/** "2.5" + "B" → "$2,5 mld" (T = biljoen, B = miljard, M = miljoen). */
+function nlUsd(n: string, unit: string): string {
+  const body = n.replace(/,/g, '').replace('.', ',');
+  return `$${body} ${unit === 'T' ? 'bln' : unit === 'B' ? 'mld' : 'mln'}`;
+}
+
 /** Simulation text with names and numbers. Captured parts arrive translated already. */
 export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
   [/^Crushing air pressure \((\d+)× Earth\)$/, ([n]) => `Verpletterende luchtdruk (${n}× de Aarde)`],
@@ -455,7 +461,7 @@ export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
   [/^New station: (.+)$/, ([a]) => `Nieuw ruimtestation: ${a}`],
   [/^An orbital station on (.+) is up and running\.$/, ([a]) => `Een ruimtestation bij ${a} is in gebruik.`],
   [/^A colony on (.+) is up and running\.$/, ([a]) => `Een kolonie op ${a} is in gebruik.`],
-  [/^\+\$(\d+)\/day income\.$/, ([n]) => `+$${n}/dag inkomen.`],
+  [/^\+\$([\d.,]+)([MBT])\/day income\.$/, ([n, u]) => `+${nlUsd(n, u)}/dag inkomen.`],
   [/^Mines: (.+)\.$/, ([a]) => `Delft: ${a}.`],
   [/^\+(\d+) XP\.$/, ([n]) => `+${n} XP.`],
   [/^The (.+) are defeated for good\.$/, ([a]) => `${a} is voorgoed verslagen.`],
@@ -468,7 +474,9 @@ export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
   [/^The (.+) attacked (.+) with strength (\d+)\. Our defence \((\d+)\) held\.$/, ([a, b, p, d]) => `${a} viel ${b} aan met kracht ${p}. Onze verdediging (${d}) hield stand.`],
   [/^(.+) raided Earth$/, ([a]) => `${a} deed een inval op de Aarde`],
   [/^A raid of strength (\d+) broke through our defence \((\d+)\)\.$/, ([p, d]) => `Een inval met kracht ${p} brak door onze verdediging (${d}).`],
-  [/^Lost \$([\d,]+) and 15 % of our soldiers\.$/, ([n]) => `$${n} en 15 % van onze soldaten verloren.`],
+  [/^Lost \$([\d.,]+)([MBT]) and 15 % of our soldiers\.$/, ([n, u]) => `${nlUsd(n, u)} en 15 % van onze soldaten verloren.`],
+  [/^Loot: \$([\d.,]+)([MBT]) and (\d+) XP\.$/, ([n, u, x]) => `Buit: ${nlUsd(n, u)} en ${x} XP.`],
+  [/^Lost (\d+) % of the force\.$/, ([n]) => `${n} % van de troepen verloren.`],
   [/^(.+) plundered (.+)$/, ([a, b]) => `${a} plunderde ${b}`],
   [/^A raid of strength (\d+) broke through our defence \((\d+)\) and stole 20 % of our resources\.$/, ([p, d]) => `Een inval met kracht ${p} brak door onze verdediging (${d}) en stal 20 % van onze grondstoffen.`],
   [/^(.+) was captured$/, ([a]) => `${a} is veroverd door de vijand`],
@@ -484,7 +492,7 @@ export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
   [/^Missing: (.+)\.$/, ([a]) => `Tekort: ${a}.`],
   [/^Needs the (.+?)( \(research “(.+)”\))?\. We have the (.+)\.$/, ([a, , r, b]) => `De ${a} is nodig${r ? ` (onderzoek “${r}”)` : ''}. We hebben de ${b}.`],
   [/^Room for ([\d.]+) billion people$/, ([n]) => `Ruimte voor ${n.replace('.', ',')} miljard mensen`],
-  [/^\+\$(\d+)\/day$/, ([n]) => `+$${n}/dag`],
+  [/^\+\$([\d.,]+)([MBT])\/day$/, ([n, u]) => `+${nlUsd(n, u)}/dag`],
   [/^([\d.]+) XP\/day in total$/, ([n]) => `${n.replace('.', ',')} XP/dag in totaal`],
   [/^\+(\d+) % resources$/, ([n]) => `+${n} % grondstoffen`],
   [/^\+([\d,]+) soldiers\/day · room for ([\d,]+)$/, ([a, b]) => `+${a.replace(/,/g, '.')} soldaten/dag · ruimte voor ${b.replace(/,/g, '.')}`],
