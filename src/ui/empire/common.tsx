@@ -78,7 +78,7 @@ export function ResourceList({ need, have, perDay }: { need: Partial<EmpResource
 }
 
 /** Open an Empire panel; the Planets panel opens on its list (or on `planet`). */
-export function openEmpirePanel(panel: 'upgrades' | 'research' | 'planets' | 'military' | 'news', planet: string | null = null): void {
+export function openEmpirePanel(panel: 'upgrades' | 'research' | 'planets' | 'people' | 'military' | 'news', planet: string | null = null): void {
   if (panel === 'planets') empPlanet.value = planet;
   openPanel.value = `emp-${panel}` as PanelId;
 }

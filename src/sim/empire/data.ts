@@ -85,6 +85,18 @@ export const ECON = {
   discoveryXp: 8,
   colonyXp: 25,
   raidXp: 20,
+  /** Emigration: people per passenger ship (millions) and extra seats per Spaceport level. */
+  shipSeats: 0.05,
+  seatsPerSpaceport: 0.025,
+  /** Ticket each emigrant pays, $ billions per million people per rocket tier ($150,000 a person to the Moon). */
+  ticketPerMillion: 150,
+  /** Flight cost per rocket tier: $ billions and fuel. */
+  flightMoney: 4,
+  flightFuel: 6,
+  /** Room for people (millions) in the first base of a livable colony; Living domes add more (sites.ts). */
+  colonyBaseRoom: 0.5,
+  /** Colonies grow by themselves this share per day (slower than Earth). */
+  colonyGrowth: 0.002,
   /** Enemy garrisons grow by this share per day. */
   enemyGrowth: 0.00015,
   /** Days between raids of one faction (random within the range). */
@@ -140,6 +152,7 @@ export const EMP_BUILDINGS: readonly EmpBuildingDef[] = [
   { id: 'houses', name: 'Houses', category: 'economy', icon: 'housing', effect: 'Room for 400 million more people. More people pay more taxes.', baseCost: 50, costGrowth: 1.35, maxLevel: 25 },
   { id: 'factory', name: 'Factories', category: 'economy', icon: 'industry', effect: '+$2.5B income per day.', baseCost: 50, costGrowth: 1.32, maxLevel: 25 },
   { id: 'lab', name: 'Research labs', category: 'economy', icon: 'science', effect: '+2 XP per day for research.', baseCost: 60, costGrowth: 1.4, maxLevel: 20 },
+  { id: 'spaceport', name: 'Spaceport', category: 'economy', icon: 'rocket', effect: 'One more passenger ship can fly at the same time, and every ship carries more people.', baseCost: 80, costGrowth: 1.6, maxLevel: 9 },
   { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every colony and mining outpost.', baseCost: 75, costGrowth: 1.45, maxLevel: 12 },
   { id: 'barracks', name: 'Barracks', category: 'military', icon: 'military', effect: 'Trains 250 soldiers per day, up to 20,000 more soldiers.', baseCost: 50, costGrowth: 1.3, maxLevel: 25 },
   { id: 'shipyard', name: 'Shipyard', category: 'military', icon: 'rocket', effect: 'Builds one warship every 10 days (30 metals each), up to 8 more warships.', baseCost: 200, costGrowth: 1.4, maxLevel: 15, requires: 'm-warships' },

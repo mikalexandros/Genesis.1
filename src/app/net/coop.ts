@@ -22,7 +22,9 @@ export type EmpireAction =
   | { k: 'attack'; id: string }
   | { k: 'survey'; id: string }
   | { k: 'mine'; id: string }
-  | { k: 'stopMine'; id: string };
+  | { k: 'stopMine'; id: string }
+
+  | { k: 'emigrate'; id: string };
 
 export type CoopRole = 'host' | 'guest';
 export type CoopStatus = 'connecting' | 'open' | 'closed' | 'error';

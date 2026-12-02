@@ -40,6 +40,7 @@ export const EMPIRE_RAIL: { id: PanelId; label: string; icon: AnyIcon }[] = [
   { id: 'emp-upgrades', label: 'Upgrades (money)', icon: 'development' },
   { id: 'emp-research', label: 'Tech tree (XP)', icon: 'flask' },
   { id: 'emp-planets', label: 'Planets', icon: 'planet' },
+  { id: 'emp-people', label: 'Inhabitants', icon: 'population' },
   { id: 'emp-military', label: 'Military', icon: 'military' },
   { id: 'emp-news', label: 'News', icon: 'timeline' },
   { id: 'menu', label: 'Game menu', icon: 'menu' },

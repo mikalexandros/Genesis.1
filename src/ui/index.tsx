@@ -49,6 +49,8 @@ import { EmpireGoal, EmpireTopBar } from './empire/EmpireHud';
 import { EmpMilitaryPanel, EmpPlanetsPanel, EmpUpgradesPanel } from './empire/panels';
 import { EmpResearchPanel } from './empire/TechTree';
 import { EmpNewsPanel } from './empire/News';
+import { EmpPeoplePanel } from './empire/People';
+import { EmpireFlights } from './empire/Flights';
 import { empPlanet } from './ctx';
 import './styles/multiplayer.css';
 
@@ -58,6 +60,7 @@ const PANELS: Record<PanelId, (props: { onClose: () => void }) => JSX.Element | 
   'emp-upgrades': EmpUpgradesPanel,
   'emp-research': EmpResearchPanel,
   'emp-planets': EmpPlanetsPanel,
+  'emp-people': EmpPeoplePanel,
   'emp-military': EmpMilitaryPanel,
   'emp-news': EmpNewsPanel,
   overview: OverviewPanel,
@@ -116,6 +119,7 @@ function Root() {
       {screen === 'game' && galaxy && <GalaxyLabels />}
       {screen === 'game' && galaxy && <GalaxyTooltip />}
       {screen === 'game' && !galaxy && <Labels />}
+      {screen === 'game' && !galaxy && <EmpireFlights />}
       {screen === 'game' && !galaxy && <MapTooltip />}
       <div class="gx-layer is-zoomed">
         {screen === 'menu' ? <MainMenu /> : screen === 'lobby' ? <Lobby /> : <Game />}
