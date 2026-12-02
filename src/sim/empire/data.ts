@@ -33,8 +33,15 @@ export function resourceName(id: EmpResourceId): string {
 
 /* ------------------------------------------------------------------ start */
 
+/**
+ * Money is kept in real US dollars, counted in billions (1 in the code = $1 billion).
+ * You govern the whole Earth of 2026 (world GDP about $117 trillion a year). Governments take about $35 trillion a
+ * year in taxes, but most of it already goes to schools, care, pensions and roads. What is left for big projects
+ * (armies, space, science, new industry) is about $3.5 trillion a year, roughly $10 billion a day. You start with
+ * a war chest of about one such year: $3 trillion.
+ */
 export const START = {
-  money: 1500,
+  money: 3000,
   xp: 40,
   population: 8100,
   soldiers: 5000,
@@ -44,10 +51,11 @@ export const START = {
 /* ------------------------------------------------------------------ economy constants (per day) */
 
 export const ECON = {
-  /** Money per million people per day. */
-  taxPerMillion: 0.01,
-  factoryIncome: 20,
-  colonyIncome: 12,
+  /** Free tax money ($ billions) per million people per day: 8.1 billion people give about $10 billion a day. */
+  taxPerMillion: 0.0012,
+  /** Each factory level is a big industrial zone (a few chip fabs or car plants): +$2.5 billion a day. */
+  factoryIncome: 2.5,
+  colonyIncome: 1.5,
   /** Population capacity (millions) of the home world before houses. */
   baseCapacity: 8200,
   houseCapacity: 400,
@@ -64,8 +72,9 @@ export const ECON = {
   warshipCapPerShipyard: 8,
   warshipsPerShipyard: 0.1,
   warshipMetals: 30,
-  soldierUpkeepPer1000: 0.5,
-  warshipUpkeep: 2,
+  /** Upkeep in $ billions per day. */
+  soldierUpkeepPer1000: 0.06,
+  warshipUpkeep: 0.25,
   /** Power of 1,000 soldiers and of one warship. */
   soldierPower: 1,
   warshipPower: 20,
@@ -85,16 +94,23 @@ export const ECON = {
   firstRaidMin: 120,
 };
 
-/* ------------------------------------------------------------------ upgrades (money) */
+/* ------------------------------------------------------------------ upgrades (money, $ billions) */
+
+/*
+ * Real-world prices, 2026: a big chip fab costs about $20 billion, CERN's collider about $10 billion, a national
+ * missile shield $100-175 billion. One level of an upgrade is a whole world-wide programme, so it costs a few
+ * times that: houses (roads, water and power for 400 million people) $50B, factories $50B, labs $60B, mines $75B,
+ * barracks $50B, a space shipyard $200B, planetary defence $100B.
+ */
 
 export const EMP_BUILDINGS: readonly EmpBuildingDef[] = [
-  { id: 'houses', name: 'Houses', category: 'economy', icon: 'housing', effect: 'Room for 400 million more people. More people pay more taxes.', baseCost: 300, costGrowth: 1.35, maxLevel: 25 },
-  { id: 'factory', name: 'Factories', category: 'economy', icon: 'industry', effect: '+$20 income per day.', baseCost: 400, costGrowth: 1.32, maxLevel: 25 },
-  { id: 'lab', name: 'Research labs', category: 'economy', icon: 'science', effect: '+2 XP per day for research.', baseCost: 500, costGrowth: 1.4, maxLevel: 20 },
-  { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every planet you own.', baseCost: 600, costGrowth: 1.45, maxLevel: 12 },
-  { id: 'barracks', name: 'Barracks', category: 'military', icon: 'military', effect: 'Trains 250 soldiers per day, up to 20,000 more soldiers.', baseCost: 400, costGrowth: 1.3, maxLevel: 25 },
-  { id: 'shipyard', name: 'Shipyard', category: 'military', icon: 'rocket', effect: 'Builds one warship every 10 days (30 metals each), up to 8 more warships.', baseCost: 1500, costGrowth: 1.4, maxLevel: 15, requires: 'm-warships' },
-  { id: 'defense', name: 'Planetary defence', category: 'military', icon: 'shield', effect: '+40 defence against raids on Earth and your colonies.', baseCost: 700, costGrowth: 1.35, maxLevel: 20 },
+  { id: 'houses', name: 'Houses', category: 'economy', icon: 'housing', effect: 'Room for 400 million more people. More people pay more taxes.', baseCost: 50, costGrowth: 1.35, maxLevel: 25 },
+  { id: 'factory', name: 'Factories', category: 'economy', icon: 'industry', effect: '+$2.5B income per day.', baseCost: 50, costGrowth: 1.32, maxLevel: 25 },
+  { id: 'lab', name: 'Research labs', category: 'economy', icon: 'science', effect: '+2 XP per day for research.', baseCost: 60, costGrowth: 1.4, maxLevel: 20 },
+  { id: 'mine', name: 'Mines', category: 'economy', icon: 'mining', effect: '+15 % resources from every planet you own.', baseCost: 75, costGrowth: 1.45, maxLevel: 12 },
+  { id: 'barracks', name: 'Barracks', category: 'military', icon: 'military', effect: 'Trains 250 soldiers per day, up to 20,000 more soldiers.', baseCost: 50, costGrowth: 1.3, maxLevel: 25 },
+  { id: 'shipyard', name: 'Shipyard', category: 'military', icon: 'rocket', effect: 'Builds one warship every 10 days (30 metals each), up to 8 more warships.', baseCost: 200, costGrowth: 1.4, maxLevel: 15, requires: 'm-warships' },
+  { id: 'defense', name: 'Planetary defence', category: 'military', icon: 'shield', effect: '+40 defence against raids on Earth and your colonies.', baseCost: 100, costGrowth: 1.35, maxLevel: 20 },
 ];
 
 export const BUILDING_IDS: readonly EmpBuildingId[] = EMP_BUILDINGS.map((b) => b.id);

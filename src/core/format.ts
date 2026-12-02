@@ -228,3 +228,22 @@ export function formatTemperature(celsius: number, opts: TemperatureOptions = {}
   const s = a === 0 ? '' : celsius < 0 ? MINUS : opts.signed ? '+' : '';
   return `${s}${a.toFixed(decimals)} °C`;
 }
+
+/**
+ * Real-world dollars from an amount in billions (Empire mode keeps money in $ billions):
+ * "$3T", "$2.95T", "$50B", "$2.5B", "$400M". Dutch: "$3 bln", "$2,95 bln", "$50 mld", "$2,5 mld", "$400 mln".
+ */
+export function formatUsdBillions(billions: number, nl = false): string {
+  if (!Number.isFinite(billions)) return '—';
+  const a = Math.abs(billions);
+  let v: number;
+  let unit: string;
+  if (a >= 999.5) { v = a / 1000; unit = nl ? ' bln' : 'T'; }
+  else if (a >= 0.9995) { v = a; unit = nl ? ' mld' : 'B'; }
+  else { v = a * 1000; unit = nl ? ' mln' : 'M'; }
+  const digits = v < 10 ? 2 : v < 100 ? 1 : 0;
+  const r = Math.round(v * 10 ** digits) / 10 ** digits;
+  if (r === 0) return '$0';
+  const body = r.toLocaleString(nl ? 'nl-NL' : 'en-US', { maximumFractionDigits: digits });
+  return `${billions < 0 ? MINUS : ''}$${body}${unit}`;
+}

@@ -5,6 +5,7 @@
  */
 import { hashString, nextFloat, nextRange } from '../../core/rng';
 import { KM_PER_AU } from '../../core/orbits';
+import { formatUsdBillions } from '../../core/format';
 import { emit, boundLog, type EventInit } from '../systems/events';
 import type { BodyDescriptor, BodyId, ClockView, GameEvent, GameState, SpeedLevel } from '../types';
 import { CE_EPOCH_AGE } from '../types';
@@ -544,7 +545,7 @@ function arriveColony(state: GameState, emp: EmpireState, m: EmpMission, out: Ga
   ev(state, out, {
     kind: 'milestone', severity: emp.stats.colonized === 1 ? 'major' : 'notable', icon: 'home', title: `New ${info.giant ? 'station' : 'colony'}: ${info.name}`,
     text: `${info.giant ? 'An orbital station' : 'A colony'} on ${info.name} is up and running.`,
-    consequences: [`+$${ECON.colonyIncome}/day income.`, `Mines: ${yieldText(info.yields) || 'nothing'}.`, `+${ECON.colonyXp} XP.`],
+    consequences: [`+${formatUsdBillions(ECON.colonyIncome)}/day income.`, `Mines: ${yieldText(info.yields) || 'nothing'}.`, `+${ECON.colonyXp} XP.`],
     ref: { bodyId: m.target },
   });
 }
@@ -579,10 +580,10 @@ function battle(state: GameState, emp: EmpireState, m: EmpMission, out: GameEven
     emp.soldiers += soldiers; emp.warships += warships;
     p.owner = 'player'; p.ownedDay = emp.day; p.defense = 0;
     emp.stats.conquered++;
-    const loot = Math.round(theirs * 3);
+    const loot = Math.round(theirs * 0.4);
     const xp = Math.round(20 + theirs / 4);
     emp.money += loot; emp.xp += xp;
-    const cons = [`Lost ${Math.round(lossShare * 100)} % of the force.`, `Loot: $${loot.toLocaleString('en-US')} and ${xp} XP.`, `Mines: ${yieldText(info.yields) || 'nothing'}.`];
+    const cons = [`Lost ${Math.round(lossShare * 100)} % of the force.`, `Loot: ${formatUsdBillions(loot)} and ${xp} XP.`, `Mines: ${yieldText(info.yields) || 'nothing'}.`];
     if (faction && !Object.values(emp.planets).some((x) => x.owner === faction.id)) {
       faction.alive = false;
       cons.push(`The ${faction.name} are defeated for good.`);
@@ -627,9 +628,9 @@ function raid(state: GameState, emp: EmpireState, factionId: string, out: GameEv
   emp.stats.raidsLost++;
   emp.soldiers = Math.round(emp.soldiers * 0.85);
   if (target === EARTH) {
-    const lost = Math.round(emp.money * 0.25);
+    const lost = emp.money * 0.25;
     emp.money -= lost;
-    ev(state, out, { kind: 'disaster', severity: 'major', icon: 'disaster', title: `${f.name} raided Earth`, text: `A raid of strength ${Math.round(power)} broke through our defence (${Math.round(defense)}).`, consequences: [`Lost $${lost.toLocaleString('en-US')} and 15 % of our soldiers.`, 'Build Planetary defence or keep a bigger army at home.'], ref: { bodyId: target } });
+    ev(state, out, { kind: 'disaster', severity: 'major', icon: 'disaster', title: `${f.name} raided Earth`, text: `A raid of strength ${Math.round(power)} broke through our defence (${Math.round(defense)}).`, consequences: [`Lost ${formatUsdBillions(lost)} and 15 % of our soldiers.`, 'Build Planetary defence or keep a bigger army at home.'], ref: { bodyId: target } });
   } else {
     const p = emp.planets[target];
     if (power < defense * 1.5) {
@@ -708,12 +709,19 @@ export function startResearch(state: GameState, id: string): EmpCommandResult {
   return { ok: true, message: `Researching ${def.name}: ready in ${def.days} days.` };
 }
 
+/**
+ * Money ($ billions) for a colony ship / station by rocket tier. Real anchors: NASA's Artemis Moon programme
+ * costs about $100 billion; serious Mars settlement plans run to hundreds of billions; the outer planets and
+ * other stars cost more.
+ */
+const COLONY_COST = [100, 100, 250, 400, 600, 1500, 2500];
+
 /** Cost of sending a colony ship / building a station. */
 export function colonyCost(info: EmpPlanetInfo): { money: number; resources: Partial<EmpResources> } {
   const t = Math.max(1, info.rocketTier);
   const resources: Partial<EmpResources> = { metals: 25 * t, fuel: 15 * t };
   if (t >= 3) resources.water = 20 * (t - 2);
-  return { money: 500 * t * (t >= 5 ? 2 : 1), resources };
+  return { money: COLONY_COST[Math.min(t, COLONY_COST.length - 1)], resources };
 }
 
 function reachNote(emp: EmpireState, info: EmpPlanetInfo): string | null {
@@ -843,7 +851,7 @@ function currentText(state: GameState, emp: EmpireState, id: EmpBuildingId): str
   const lv = emp.buildings[id];
   switch (id) {
     case 'houses': return `Room for ${(populationCap(emp) / 1000).toFixed(2)} billion people`;
-    case 'factory': return `+$${Math.round(income(emp).factories)}/day`;
+    case 'factory': return `+${formatUsdBillions(income(emp).factories)}/day`;
     case 'lab': return `${xpPerDay(emp).toFixed(1)} XP/day in total`;
     case 'mine': return `+${Math.round(lv * ECON.mineBonus * 100)} % resources`;
     case 'barracks': return `+${(lv * ECON.soldiersPerBarracks).toLocaleString('en-US')} soldiers/day · room for ${soldierCap(emp).toLocaleString('en-US')}`;

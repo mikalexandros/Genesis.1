@@ -1,6 +1,6 @@
 /** Empire mode UI helpers: the live empire, number formatting, resource lists, navigation. */
 import type { ComponentChildren } from 'preact';
-import { formatNumber } from '@/core/format';
+import { formatNumber, formatUsdBillions } from '@/core/format';
 import type { GameApp } from '@/app/GameApp';
 import type { EmpEconomyView, EmpireState, EmpResources, EmpResourceId } from '@/sim/empire';
 import type { GameState } from '@/sim/types';
@@ -27,12 +27,9 @@ export function useEmpire(): EmpireCtx | null {
   return { app, state, emp, econ };
 }
 
-/** "$1,250", "$12.4K", "$3.1M". */
+/** Money is kept in $ billions: "$3T", "$50B", "$2.5B", "$400M" (Dutch "$3 bln", "$50 mld", "$2,5 mld"). */
 export function money(n: number): string {
-  if (!Number.isFinite(n)) return '—';
-  const a = Math.abs(n);
-  const body = a < 100_000 ? Math.round(a).toLocaleString(locale()) : formatNumber(a, 'short');
-  return `${n < 0 ? '−' : ''}$${body}`;
+  return formatUsdBillions(n, locale() === 'nl-NL');
 }
 
 export function signedMoney(n: number): string {
