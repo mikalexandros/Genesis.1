@@ -84,7 +84,7 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, '02-start.png') });
 
     const rail = await page.locator('.gx-rail button').count();
-    check('rail has only five sections', rail === 5, `${rail} buttons`);
+    check('rail has only six sections', rail === 6, `${rail} buttons`);
     const hud = await page.locator('#ui').innerText();
     check('top bar shows money, XP, people, army', /money/i.test(hud) && /xp/i.test(hud) && /people/i.test(hud) && /army/i.test(hud));
     check('next-step card is shown', await page.locator('.gx-emp-goal').count() === 1);
