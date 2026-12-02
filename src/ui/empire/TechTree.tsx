@@ -14,7 +14,7 @@ import { t, tr } from '../i18n';
 import { ResourceList, num, openUpgrades, useEmpire, type EmpireCtx } from './common';
 
 export const BRANCHES: readonly { id: EmpBranch; label: string; icon: AnyIcon; intro: string }[] = [
-  { id: 'space', label: 'Space', icon: 'rocket', intro: 'Telescopes find new planets. Rockets reach them.' },
+  { id: 'space', label: 'Space', icon: 'rocket', intro: 'Telescopes find new planets. Rockets reach them. Suits keep your people alive there.' },
   { id: 'military', label: 'Military', icon: 'military', intro: 'Stronger soldiers, warships and defence.' },
   { id: 'economy', label: 'Economy', icon: 'trade', intro: 'More money, more XP, more resources.' },
 ];

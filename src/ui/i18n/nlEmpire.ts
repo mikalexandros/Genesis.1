@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /** Dutch: Empire mode (panels, top bar, tech tree, news) and the Empire content and messages from the simulation. */
 export const NL_EMPIRE: Readonly<Record<string, string>> = {
   /* ---------- interface */
@@ -338,12 +339,95 @@ export const NL_EMPIRE: Readonly<Record<string, string>> = {
   'a better rocket': 'een betere raket',
   'none worth mining': 'niets de moeite waard',
   nothing: 'niets',
+  /* ---------- discovering and surviving (telescope start, environments, survival gear) */
+  'Telescopes find new planets. Rockets reach them. Suits keep your people alive there.': 'Telescopen vinden nieuwe planeten. Raketten bereiken ze. Pakken houden je mensen daar in leven.',
+  'Naked eye': 'Blote oog',
+  'only the Moon': 'alleen de Maan',
+  'Observatory telescope': 'Sterrenwacht-telescoop',
+  'A big telescope on a mountain top: find Mars and Venus.': 'Een grote telescoop op een berg: vind Mars en Venus.',
+  'No protection': 'Geen bescherming',
+  'only Earth-like worlds': 'alleen werelden zoals de Aarde',
+  'Space suits': 'Ruimtepakken',
+  'airless worlds that are not too hot or cold, like the Moon': 'werelden zonder lucht die niet te heet of te koud zijn, zoals de Maan',
+  'Heated suits and habitats': 'Verwarmde pakken en woningen',
+  'thin air and cold down to −170 °C, like Mars and Callisto': 'dunne lucht en kou tot −170 °C, zoals op Mars en Callisto',
+  'Radiation shielding': 'Stralingsschild',
+  'strong radiation and heat up to 250 °C, like Mercury, Ganymede and the outer giants': 'sterke straling en hitte tot 250 °C, zoals op Mercurius, Ganymedes en de buitenste reuzen',
+  'Extreme-environment suits': 'Extreme pakken',
+  'crushing pressure, acid air, deep cold, heat up to 600 °C and deadly radiation, like Venus, Io, Europa and Titan': 'verpletterende druk, zure lucht, diepe kou, hitte tot 600 °C en dodelijke straling, zoals op Venus, Io, Europa en Titan',
+  'Exo-armour': 'Exo-pantser',
+  'heavy gravity (over 1.5 g) and lava worlds': 'zware zwaartekracht (meer dan 1,5 g) en lavawerelden',
+  'Warm suits and sealed homes: survive thin air and cold down to −170 °C (Mars, Callisto).': 'Warme pakken en afgesloten woningen: overleef dunne lucht en kou tot −170 °C (Mars, Callisto).',
+  'Shielded suits and bases: survive strong radiation and heat up to 250 °C (Mercury, Ganymede, the outer giants).': 'Afgeschermde pakken en bases: overleef sterke straling en hitte tot 250 °C (Mercurius, Ganymedes, de buitenste reuzen).',
+  'Armoured suits and pressure domes: survive Venus, Io, Europa and Titan.': 'Gepantserde pakken en drukkoepels: overleef Venus, Io, Europa en Titan.',
+  'Powered exoskeletons: live and fight on heavy worlds (over 1.5 g) and lava planets.': 'Aangedreven exoskeletten: leef en vecht op zware werelden (meer dan 1,5 g) en lavaplaneten.',
+  'Survival gear': 'Overlevingsuitrusting',
+  'Protects against {what}.': 'Beschermt tegen {what}.',
+  Environment: 'Omgeving',
+  Temperature: 'Temperatuur',
+  Gravity: 'Zwaartekracht',
+  Air: 'Lucht',
+  Radiation: 'Straling',
+  Habitability: 'Leefbaarheid',
+  'Our {gear} protect colonists and soldiers here.': 'Onze {gear} beschermen kolonisten en soldaten hier.',
+  'Open suit research': 'Open onderzoek naar pakken',
+  'Too dangerous': 'Te gevaarlijk',
+  'Like Earth': 'Zoals de Aarde',
+  'Livable with help': 'Leefbaar met hulp',
+  Hostile: 'Vijandig',
+  Deadly: 'Dodelijk',
+  Low: 'Laag',
+  Moderate: 'Gemiddeld',
+  Strong: 'Sterk',
+  None: 'Geen',
+  'No air to breathe': 'Geen lucht om te ademen',
+  'Air far too thin to breathe': 'Lucht veel te dun om te ademen',
+  'Air you cannot breathe': 'Lucht die je niet kunt ademen',
+  'No solid ground: only an orbital station': 'Geen vaste grond: alleen een ruimtestation',
+  'Strong radiation': 'Sterke straling',
+  'Deadly radiation': 'Dodelijke straling',
+  'Build a telescope': 'Bouw een telescoop',
+  'Only the Moon can be seen with the naked eye. Research the Observatory telescope to find Mars and Venus.': 'Met het blote oog zie je alleen de Maan. Onderzoek de Sterrenwacht-telescoop om Mars en Venus te vinden.',
+  'Research the Observatory telescope to find Mars and Venus. Research → Space.': 'Onderzoek de Sterrenwacht-telescoop om Mars en Venus te vinden. Onderzoek → Ruimte.',
+  'Research heated suits': 'Onderzoek verwarmde pakken',
+  'Mars is freezing and has almost no air. Research Heated suits and habitats first.': 'Mars is ijskoud en heeft bijna geen lucht. Onderzoek eerst Verwarmde pakken en woningen.',
+  'better survival gear': 'betere overlevingsuitrusting',
+  'harsher worlds': 'zwaardere werelden',
 };
+
+const GAS_NL: Record<string, string> = {
+  nitrogen: 'stikstof', oxygen: 'zuurstof', 'carbon dioxide': 'koolstofdioxide', hydrogen: 'waterstof', helium: 'helium', methane: 'methaan',
+  argon: 'argon', 'sulfur dioxide': 'zwaveldioxide', 'hydrogen sulfide': 'waterstofsulfide', ammonia: 'ammoniak', 'water vapour': 'waterdamp', 'carbon monoxide': 'koolmonoxide',
+};
+
+/** "Thin carbon dioxide, nitrogen" → "Dun koolstofdioxide, stikstof" (Dutch only; anything unknown stays as it is). */
+export function trAir(text: string): string {
+  if (text === 'None') return tr(text);
+  const m = /^(Thin )?(.+)$/i.exec(text);
+  if (!m) return text;
+  const g = m[2].toLowerCase().split(', ').map((x) => GAS_NL[x]);
+  if (g.some((x) => !x)) return text;
+  const out = `${m[1] ? 'dun ' : ''}${g.join(', ')}`;
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
 
 type Pattern = readonly [RegExp, (g: string[]) => string];
 
 /** Simulation text with names and numbers. Captured parts arrive translated already. */
 export const NL_EMPIRE_PATTERNS: readonly Pattern[] = [
+  [/^Crushing air pressure \((\d+)× Earth\)$/, ([n]) => `Verpletterende luchtdruk (${n}× de Aarde)`],
+  [/^Molten surface \((-?\d+) °C\)$/, ([n]) => `Gesmolten oppervlak (${n} °C)`],
+  [/^Scorching heat \((-?\d+) °C\)$/, ([n]) => `Verzengende hitte (${n} °C)`],
+  [/^Very hot \((-?\d+) °C\)$/, ([n]) => `Erg heet (${n} °C)`],
+  [/^Deep cold \((-?\d+) °C\)$/, ([n]) => `Diepe kou (${n} °C)`],
+  [/^Freezing cold \((-?\d+) °C\)$/, ([n]) => `IJskoud (${n} °C)`],
+  [/^Heavy gravity \(([\d.]+) g\)$/, ([n]) => `Zware zwaartekracht (${n.replace('.', ',')} g)`],
+  [/^Too dangerous( for our soldiers)?: (.+)\. Needs (.+?)(?: \(research “(.+)”\))?\.$/, ([sol, why, gear, res]) => `Te gevaarlijk${sol ? ' voor onze soldaten' : ''}: ${why.split(', ').map((h) => { const x = tr(h.charAt(0).toUpperCase() + h.slice(1)); const i = x.indexOf(' ('); return i < 0 ? x.toLowerCase() : x.slice(0, i).toLowerCase() + x.slice(i); }).join(', ')}. ${gear} nodig${res ? ` (onderzoek “${res}”)` : ''}.`],
+  [/^Too dangerous for our people: needs (.+)\.$/, ([a]) => `Te gevaarlijk voor onze mensen: ${a} nodig.`],
+  [/^Our people can now survive (.+)\.$/, ([a]) => `Onze mensen overleven nu ${a}.`],
+  [/^(-?\d+) °C · ([\d.]+) g · air: (.+) · habitability (\d+)\/100 \((.+)\)\.$/, ([tc, g, air, h, txt]) => `${tc} °C · ${g.replace('.', ',')} g · lucht: ${trAir(air.charAt(0).toUpperCase() + air.slice(1)).toLowerCase()} · leefbaarheid ${h}/100 (${tr(txt.charAt(0).toUpperCase() + txt.slice(1)).toLowerCase()}).`],
+  [/^(.+) is in reach, but too dangerous for our people\. (.+)$/, ([p, d]) => `${p} is bereikbaar, maar te gevaarlijk voor onze mensen. ${d}`],
+
   [/^Day ([\d,.]+)$/, ([n]) => `Dag ${n}`],
   [/^1 s = (\d+) days?$/, ([n]) => `1 s = ${n} ${n === '1' ? 'dag' : 'dagen'}`],
   [/^1 s = (\d+) hours$/, ([n]) => `1 s = ${n} uur`],

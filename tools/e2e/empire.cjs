@@ -95,11 +95,11 @@ async function main() {
       const k = (id) => app.sim.empire.knowledge(app.state, id);
       return { jupiter: k('sol:jupiter'), mars: k('sol:mars'), moon: k('sol:earth:moon'), sun: k('sol:sun') };
     });
-    check('undiscovered planets are hidden, discovered ones shown', vis.jupiter === 0 && vis.mars === 3 && vis.moon === 3 && vis.sun === 3, JSON.stringify(vis));
+    check('only Earth and Moon known at the start', vis.jupiter === 0 && vis.mars === 0 && vis.moon === 3 && vis.sun === 3, JSON.stringify(vis));
     await page.evaluate(() => window.__genesis.zoomToLevel('system'));
     await settle(page);
     const labels = await page.evaluate(() => window.__genesis.renderer.getLabels().map((l) => l.id));
-    check('system view draws no label for undiscovered Jupiter', !labels.includes('sol:jupiter') && labels.includes('sol:mars'), labels.join(','));
+    check('system view draws no label for undiscovered Jupiter or Mars', !labels.includes('sol:jupiter') && !labels.includes('sol:mars'), labels.join(','));
     await page.screenshot({ path: path.join(OUT, '03-system.png') });
     await page.evaluate(() => window.__genesis.zoomToLevel('planet'));
 
@@ -131,10 +131,10 @@ async function main() {
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT, '06-research.png') });
     const xp0 = (await emp(page)).xp;
-    await page.locator('[data-emp-research="s-tel1"] .gx-btn.is-primary').click();
+    await page.locator('[data-emp-research="s-tel0"] .gx-btn.is-primary').click();
     await page.waitForTimeout(300);
     const e3 = await emp(page);
-    check('starting research spends XP', e3.research.active?.id === 's-tel1' && e3.xp < xp0, `xp ${Math.round(xp0)} → ${Math.round(e3.xp)}`);
+    check('starting research spends XP', e3.research.active?.id === 's-tel0' && e3.xp < xp0, `xp ${Math.round(xp0)} → ${Math.round(e3.xp)}`);
     check('rocket Mk III is locked behind Mk II', await page.locator('[data-emp-research="s-rkt3"].is-locked').count() === 1);
 
     /* ---- planets ---- */
@@ -142,15 +142,12 @@ async function main() {
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT, '07-planets.png') });
     const listed = await page.locator('[data-emp-planet]').evaluateAll((els) => els.map((e) => e.getAttribute('data-emp-planet')));
-    check('planets list shows only discovered planets', listed.length === 4 && !listed.includes('sol:jupiter'), listed.join(','));
-    await page.locator('[data-emp-planet="sol:mars"]').click();
-    await page.waitForTimeout(300);
-    const marsText = await page.locator('.gx-panel').innerText();
-    check('Mars says which rocket is needed', /Mk II/.test(marsText), marsText.split('\n').find((l) => /Mk II/.test(l)) ?? '');
-    await page.screenshot({ path: path.join(OUT, '08-mars.png') });
-    await page.getByRole('button', { name: /All planets/ }).click();
+    check('planets list shows only Earth and the Moon', listed.length === 2 && !listed.includes('sol:mars'), listed.join(','));
     await page.locator('[data-emp-planet="sol:earth:moon"]').click();
     await page.waitForTimeout(300);
+    const moonText = await page.locator('.gx-panel').innerText();
+    check('Moon shows its environment', /Temperature/.test(moonText) && /Habitability/.test(moonText) && /Space suits/i.test(moonText));
+    await page.screenshot({ path: path.join(OUT, '08-moon-env.png') });
     await page.getByRole('button', { name: /Send colony ship/ }).click();
     await page.waitForTimeout(300);
     const e4 = await emp(page);
@@ -161,15 +158,24 @@ async function main() {
     await page.evaluate(() => { window.__genesis.settings.value = { ...window.__genesis.settings.value, pauseOnMajorEvent: false }; window.__genesis.setSpeed(4); });
     await page.waitForFunction(() => {
       const e = window.__genesis.state.empire;
-      return e.planets['sol:earth:moon'].owner === 'player' && !!e.planets['sol:mercury'];
+      return e.planets['sol:earth:moon'].owner === 'player' && !!e.planets['sol:mars'];
     }, null, { timeout: 120_000, polling: 250 });
     await page.evaluate(() => window.__genesis.setSpeed(0));
     const e5 = await emp(page);
-    check('Moon colonized and Mercury discovered over time', e5.planets['sol:earth:moon'].owner === 'player' && !!e5.planets['sol:mercury'], `day ${e5.day}`);
+    check('Moon colonized and Mars found by the telescope', e5.planets['sol:earth:moon'].owner === 'player' && !!e5.planets['sol:mars'], `day ${e5.day}`);
     await page.evaluate(() => { while (window.__genesis.majorEvents.value.length) window.__genesis.dismissMajorEvent(window.__genesis.majorEvents.value[0].id); });
     await page.locator('[data-rail="emp-planets"]').click();
     await page.waitForTimeout(400);
+    if (!(await page.locator('.gx-panel').count())) { await page.locator('[data-rail="emp-planets"]').click(); await page.waitForTimeout(400); }
+    const allBtn = page.getByRole('button', { name: /All planets/ });
+    if (await allBtn.count()) { await allBtn.click(); await page.waitForTimeout(300); }
     await page.screenshot({ path: path.join(OUT, '10-planets-later.png') });
+    await page.locator('[data-emp-planet="sol:mars"]').click();
+    await page.waitForTimeout(300);
+    const marsText = await page.locator('.gx-panel').innerText();
+    check('Mars says which rocket and suits are needed', /Mk II/.test(marsText) && /Heated suits/.test(marsText), marsText.split('\n').filter((l) => /Mk II|Heated/.test(l)).join(' | '));
+    await page.screenshot({ path: path.join(OUT, '10b-mars.png') });
+    await page.getByRole('button', { name: /All planets/ }).click();
 
     /* ---- military ---- */
     await page.locator('[data-rail="emp-military"]').click();

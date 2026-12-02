@@ -28,6 +28,7 @@ export interface EmpResourceDef {
 export type EmpStat =
   | 'telescope' // telescope level (which planets can be found)
   | 'rocket' // rocket tier (which planets can be reached)
+  | 'suits' // survival gear level (which environments people survive)
   | 'factoryMult' | 'housingMult' | 'mineMult' | 'xpMult' | 'colonyIncomeMult' | 'incomeMult'
   | 'soldierMult' | 'shipMult' | 'defenseMult' | 'attackMult'
   | 'shipyard'; // 1 = warships can be built
@@ -75,6 +76,40 @@ export interface EmpTelescopeDef {
   name: string;
   /** What this level can find, in words. */
   sees: string;
+}
+
+export interface EmpSuitDef {
+  level: number;
+  name: string;
+  /** What this gear protects against, in words. */
+  protects: string;
+}
+
+/** A danger of a world's environment and the survival gear level it needs. */
+export interface EmpHazard {
+  id: 'noAir' | 'cold' | 'deepCold' | 'heat' | 'greatHeat' | 'lava' | 'radiation' | 'deadlyRadiation' | 'pressure' | 'toxicAir' | 'heavyGravity' | 'noSurface';
+  text: string;
+  level: number;
+}
+
+/** What a world is like for people. */
+export interface EmpEnvironment {
+  /** Mean surface temperature, °C (giants: at the cloud tops). */
+  tempC: number;
+  gravityG: number;
+  /** Surface pressure in bar (0 = no air). */
+  pressureBar: number;
+  /** Main gases in words ("Nitrogen, oxygen"), or "None". */
+  atmosphere: string;
+  /** Surface radiation, mSv per year. */
+  radiationMSvYr: number;
+  radiationText: 'Low' | 'Moderate' | 'Strong' | 'Deadly';
+  /** 0..100: how easy it is for people to live there (Earth = 100). */
+  habitability: number;
+  habitabilityText: 'Like Earth' | 'Livable with help' | 'Hostile' | 'Deadly';
+  hazards: EmpHazard[];
+  /** Survival gear level needed to settle or fight there (0 = none). */
+  suitLevel: number;
 }
 
 export type EmpPlanetOwner = 'player' | 'none' | EmpFactionId;
@@ -178,6 +213,8 @@ export interface EmpPlanetInfo {
   giant: boolean;
   /** Can people live on it without help? (always false for now: terraforming comes later) */
   habitable: boolean;
+  /** Temperature, air, gravity, radiation and the survival gear it needs. */
+  env: EmpEnvironment;
 }
 
 /* ------------------------------------------------------------------ views (sim → UI) */
@@ -193,6 +230,10 @@ export interface EmpPlanetView {
   reachable: boolean;
   /** Why it cannot be reached (names the rocket and research needed). */
   reachNote: string | null;
+  /** Do our suits protect people there? */
+  survivable: boolean;
+  /** Why people cannot survive there yet (names the gear and research needed). */
+  suitNote: string | null;
   travelDays: number;
   /** Colonize: cost and whether it is possible now. */
   colonize: { money: number; resources: Partial<EmpResources>; ok: boolean; reason: string | null } | null;
@@ -250,6 +291,8 @@ export interface EmpEconomyView {
   nextTelescope: EmpTelescopeDef | null;
   rocket: EmpRocketDef;
   nextRocket: EmpRocketDef | null;
+  suits: EmpSuitDef;
+  nextSuits: EmpSuitDef | null;
   owned: number;
   discovered: number;
 }

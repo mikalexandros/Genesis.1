@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { EMP_RESEARCH, EMP_BUILDINGS, EMP_ROCKETS, EMP_TELESCOPES, EMP_RESOURCES } from '@/sim/empire';
+import { EMP_RESEARCH, EMP_BUILDINGS, EMP_ROCKETS, EMP_SUITS, EMP_TELESCOPES, EMP_RESOURCES } from '@/sim/empire';
 import { setLang, t, tr, trDate } from '@/ui/i18n';
+import { trAir } from '@/ui/i18n/nlEmpire';
 import { layoutEmpireTree } from '@/ui/empire/TechTree';
 
 describe('language', () => {
@@ -19,6 +20,7 @@ describe('language', () => {
       ...EMP_BUILDINGS.flatMap((b) => [b.name, b.effect]),
       ...EMP_ROCKETS.flatMap((r) => [r.name, r.reach]),
       ...EMP_TELESCOPES.flatMap((x) => [x.name, x.sees]),
+      ...EMP_SUITS.flatMap((x) => [x.name, x.protects]),
       ...EMP_RESOURCES.flatMap((r) => [r.name, r.use]),
     ];
     const missing = names.filter((n) => tr(n) === n && !['Helium-3', 'Upgrades'].includes(n));
@@ -34,6 +36,10 @@ describe('language', () => {
     expect(tr('Needs 120 XP (you have 40).')).toBe('Kost 120 XP (je hebt er 40).');
     expect(tr('Missing resources: 20 Metals, 5 Water ice.')).toBe('Grondstoffen tekort: 20 Metalen, 5 Waterijs.');
     expect(trDate('14 Mar 2027')).toBe('14 mrt 2027');
+    expect(tr('Too dangerous: freezing cold (-63 °C), air far too thin to breathe. Needs Heated suits and habitats (research “Heated suits and habitats”).'))
+      .toBe('Te gevaarlijk: ijskoud (-63 °C), lucht veel te dun om te ademen. Verwarmde pakken en woningen nodig (onderzoek “Verwarmde pakken en woningen”).');
+    expect(trAir('Thin carbon dioxide, nitrogen, argon')).toBe('Dun koolstofdioxide, stikstof, argon');
+    expect(tr('Crushing air pressure (92× Earth)')).toBe('Verpletterende luchtdruk (92× de Aarde)');
     setLang('en');
     expect(tr('Discovered: Mercury')).toBe('Discovered: Mercury');
   });
