@@ -102,6 +102,26 @@ function defaultAssetBase(): string {
 }
 
 /** The system restricted to the bodies the player knows of (the same object when nothing is hidden). */
+/**
+ * Never let three.js forget a shader it has compiled. When the last material using a shader is disposed,
+ * three.js deletes the program and drops the shader's id; the next identical material then gets a new id
+ * and a brand-new program, so the very same GLSL is compiled again. Starting a game, a discovery or a
+ * quality change rebuilds the scene and hit this for dozens of large planet shaders at once. On Windows
+ * (ANGLE / Direct3D) those compiles are slow, and Empire mode, whose start rebuilds the whole system,
+ * froze the GPU for a minute and crashed the tab. So the first material of each distinct shader is kept
+ * (its dispose is skipped): the program and shader ids stay alive and later copies reuse them.
+ */
+const keptShaders = new Set<string>();
+const disposeMaterial = THREE.Material.prototype.dispose;
+THREE.ShaderMaterial.prototype.dispose = function dispose(this: THREE.ShaderMaterial): void {
+  const key = `${this.type}\u0000${this.vertexShader}\u0000${this.fragmentShader}\u0000${JSON.stringify(this.defines ?? {})}`;
+  if (!keptShaders.has(key)) {
+    keptShaders.add(key);
+    return;
+  }
+  disposeMaterial.call(this);
+};
+
 function visibleSystem(system: SystemDescriptor, knowledgeOf: (id: BodyId) => KnowledgeLevel): SystemDescriptor {
   if (system.bodies.every((b) => knowledgeOf(b.id) > 0)) return system;
   return { ...system, bodies: system.bodies.filter((b) => knowledgeOf(b.id) > 0) };
