@@ -30,7 +30,7 @@ vec2 cWorley(vec3 x, uint s) {
   vec3 f = x - i;
   ivec3 p = ivec3(i);
   float f1 = 9.0, f2 = 9.0;
-  for (int k = 0; k < 27; k++) {
+  for (int k = 0; k < 27 + gLoopZero; k++) {
     ivec3 o = ivec3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
     vec3 r = vec3(o) + 0.12 + 0.76 * gHash3(p + o, s) - f;
     float dd = dot(r, r);
@@ -68,7 +68,7 @@ float cloudField(vec3 d, float ta) {
   vec3 p = d;
   vec3 pm = d;
   float arms = 0.0;
-  for (int i = 0; i < N_STORMS; i++) {
+  for (int i = 0; i < N_STORMS + gLoopZero; i++) {
     vec3 r = gSeed3(uSeed, uint(i) + 100u);
     float hemi = (i % 2 == 0) ? 1.0 : -1.0;
     float clat = hemi * radians(mix(36.0, 64.0, r.x));
