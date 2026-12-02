@@ -330,7 +330,7 @@ uniform float uRadiusKm;
 float gSites(vec3 p, uint s, float sharp) {
   vec3 c0 = floor(p - 0.5);
   float best = 0.0;
-  for (int i = 0; i < 8 + gLoopZero; i++) {
+  for (int i = 0; i < 8; i++) {
     ivec3 c = ivec3(c0) + ivec3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
     vec3 q = vec3(c) + 0.2 + 0.6 * gHash3(c, s);
     float w = gHash1(c, s + 7u);
@@ -426,7 +426,7 @@ vec4 colorAt(vec3 d) {
   vec4 acc = vec4(0.0);
   float conf = 0.0;
   float base = max(ceil(lod), 0.0);
-  for (int i = 0; i < 8 + gLoopZero; i++) {
+  for (int i = 0; i < 8; i++) {
     vec4 smp = (i == 0) ? gEqSharp(uLand, uv, uMasksSize, lod) : gTexBSpline(uLand, uv, uMasksSize, base + float(i));
     float w = (1.0 - acc.a) * smoothstep(0.0, i == 0 ? 0.85 : 0.5, smp.a);
     acc.rgb += w * smp.rgb / max(smp.a, 1e-3);
