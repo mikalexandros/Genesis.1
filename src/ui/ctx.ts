@@ -24,7 +24,7 @@ export function useGame(): { app: GameApp; state: GameState; civ: CivState } | n
   return { app, state, civ };
 }
 
-export type PanelId = 'emp-upgrades' | 'emp-research' | 'emp-planets' | 'emp-military' | 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
+export type PanelId = 'emp-upgrades' | 'emp-research' | 'emp-news' | 'emp-planets' | 'emp-military' | 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
 
 /** The one panel currently open from the rail (null = the world is unobstructed). */
 export const openPanel = signal<PanelId | null>(null);
@@ -69,6 +69,10 @@ export const empPlanet = signal<string | null>(null);
 /** Empire mode: tabs of the Upgrades and Research panels. */
 export const empUpgradeTab = signal<'economy' | 'military'>('economy');
 export const empResearchTab = signal<'space' | 'military' | 'economy'>('space');
+/** Empire mode: the project selected in the tech tree (null = the current or next one). */
+export const empTechSel = signal<string | null>(null);
+/** Empire mode: the News panel filter. */
+export const empNewsFilter = signal<'all' | 'research' | 'planets' | 'military' | 'economy'>('all');
 
 /** Wars panel: the war that is unfolded. */
 export const openWar = signal<number | null>(null);
