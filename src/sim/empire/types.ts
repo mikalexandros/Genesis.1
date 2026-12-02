@@ -10,7 +10,7 @@ import type { BodyId, IconId, SystemId } from '../types';
 import type { EmpBodyUse, EmpSiteBuildingDef, EmpSiteBuildingId } from './sites';
 
 export type EmpResourceId = 'metals' | 'water' | 'helium3' | 'fuel' | 'rare' | 'exotics';
-export type EmpBuildingId = 'houses' | 'factory' | 'lab' | 'mine' | 'barracks' | 'shipyard' | 'defense';
+export type EmpBuildingId = 'houses' | 'factory' | 'lab' | 'mine' | 'spaceport' | 'barracks' | 'shipyard' | 'defense';
 export type EmpBranch = 'space' | 'military' | 'economy';
 export type EmpResearchId = string;
 export type EmpFactionId = string;
@@ -162,8 +162,10 @@ export interface EmpFactionState {
 
 export interface EmpMission {
   id: number;
-  kind: 'colonize' | 'attack' | 'survey';
+  kind: 'colonize' | 'attack' | 'survey' | 'emigrate';
   target: BodyId;
+  /** Emigrate: people on board (millions). */
+  passengers?: number;
   departDay: number;
   arriveDay: number;
   /** Attack: soldiers and warships on board. */
@@ -200,6 +202,8 @@ export interface EmpireState {
   planets: Record<BodyId, EmpPlanetState>;
   /** Buildings on other worlds we hold (see sites.ts): body → building → level. Earth uses `buildings`. */
   sites: Record<BodyId, Partial<Record<EmpSiteBuildingId, number>>>;
+  /** People living on each colony (millions; Earth is `population`). */
+  colonists: Record<BodyId, number>;
   /** Telescope scanning: days of progress toward the next discovery. */
   scan: number;
   factions: Record<EmpFactionId, EmpFactionState>;
@@ -375,6 +379,36 @@ export interface EmpEconomyView {
   nextSuits: EmpSuitDef | null;
   owned: number;
   discovered: number;
+}
+
+/** Where people live: Earth per country, colonies, passenger ships. */
+export interface EmpPeopleView {
+  /** Everyone: Earth + colonies + people on board. */
+  total: number;
+  earth: number;
+  /** Earth's people per country (real 2026 shares of today's Earth population), biggest first. */
+  countries: { iso3: string; name: string; people: number }[];
+  /** Planets people can live on (discovered), ours first. */
+  worlds: EmpWorldPeople[];
+  /** Passenger ships under way. */
+  flights: { mission: EmpMission; name: string; progress: number; daysLeft: number }[];
+  /** Ships that can fly at the same time (more with Spaceports). */
+  shipSlots: number;
+  shipsBusy: number;
+  /** People per ship (millions). */
+  seats: number;
+}
+
+export interface EmpWorldPeople {
+  info: EmpPlanetInfo;
+  owned: boolean;
+  people: number;
+  /** Room for people (millions). */
+  capacity: number;
+  /** Emigration: ticket money we earn, flight costs, and whether it can go now. */
+  trip: { passengers: number; tickets: number; money: number; fuel: number; days: number; ok: boolean; reason: string | null } | null;
+  /** Why nobody can live there yet (not ours, gear missing). */
+  note: string | null;
 }
 
 /** The next sensible step, so the player always knows what to do. */

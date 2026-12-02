@@ -560,6 +560,7 @@ export class GameApp {
       case 'survey': return sim.empire.survey(s, a.id as Parameters<typeof sim.empire.survey>[1]);
       case 'mine': return sim.empire.startMining(s, a.id as Parameters<typeof sim.empire.startMining>[1]);
       case 'stopMine': return sim.empire.stopMining(s, a.id as Parameters<typeof sim.empire.stopMining>[1]);
+      case 'emigrate': return sim.empire.emigrate(s, a.id as Parameters<typeof sim.empire.emigrate>[1]);
       default: return { ok: false, error: 'Unknown action.' };
     }
   }

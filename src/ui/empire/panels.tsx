@@ -5,6 +5,7 @@ import { Icon } from '../icons';
 import { bodyUse, formatTravel, type EmpBodyUse, type EmpPlanetView } from '@/sim/empire';
 import { lang, t, tr } from '../i18n';
 import { trAir } from '../i18n/nlEmpire';
+import { persons } from './People';
 import { Fig, ResourceList, money, num, openEmpirePanel, openEmpirePlanet, openResearch, openUpgrades, power, useEmpire, type EmpireCtx } from './common';
 
 /** A trip length ("7 months", "1.4 years") in the chosen language. */
@@ -177,6 +178,13 @@ function PlanetDetail({ v, ctx, onClose }: { v: EmpPlanetView; ctx: EmpireCtx; o
         </dl>
 
         <EnvironmentBox v={v} ctx={ctx} />
+
+        {v.status === 'owned' && bodyUse(i) === 'livable' && (
+          <p class="gx-emp-line">
+            <Icon id="population" size={13} /> {t('Inhabitants')}: <strong>{persons(emp.colonists?.[i.id] ?? 0)}</strong>{' '}
+            <button type="button" class="gx-link" onClick={() => openEmpirePanel('people')}>{t('Send people')}</button>
+          </p>
+        )}
 
         <Section title={t('Resources')} aside={v.surveyed ? <span class="gx-dim">{t('per day when mined')}</span> : undefined}>
           {!v.surveyed ? (

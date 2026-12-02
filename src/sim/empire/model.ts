@@ -12,17 +12,18 @@ import { CE_EPOCH_AGE } from '../types';
 import { getSystem, HOME_SYSTEM_ID } from '../universe';
 import { NEARBY_STARS } from '../universe/stars';
 import { PLANET_CLASSES } from '../planetary/catalogs';
+import { TERRITORY_ROWS } from '../data/nations';
 import {
   ALIEN_FACTION_NAMES, BUILDING_IDS, CARGO_PER_TRIP, DAYS_PER_YEAR, buildingResources, miningCost, surveyCost, ECON, EMPIRE_DAYS_PER_SECOND, EMP_BUILDINGS, EMP_RESEARCH, EMP_ROCKETS,
   EMP_STAR_LIMIT_LY, EMP_SUITS, EMP_TELESCOPES, ENV, RESOURCE_IDS, SOL_FACTIONS, SOL_SPECS, START, emptyResources, findResearch,
   researchForRocket, researchForSuits, researchForTelescope, resourceName, starTier,
 } from './data';
 import type {
-  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMining, EmpMiningView, EmpMission, EmpPlanetInfo, EmpPlanetState,
+  EmpBuildingId, EmpBuildingView, EmpCommandResult, EmpPeopleView, EmpWorldPeople, EmpEconomyView, EmpEnvironment, EmpGoal, EmpHazard, EmpMining, EmpMiningView, EmpMission, EmpPlanetInfo, EmpPlanetState,
   EmpPlanetView, EmpResearchView, EmpResourceId, EmpResources, EmpStat, EmpireState,
 } from './types';
 import {
-  EMP_SITE_BUILDINGS, bodyUse, bodyUseNote, hasResources, siteDef, siteDefense, siteIncome, siteLevel, siteMineMult, siteMoneyCost,
+  EMP_SITE_BUILDINGS, bodyUse, bodyUseNote, hasResources, siteDef, siteDefense, siteHousing, siteIncome, siteLevel, siteMineMult, siteMoneyCost,
   siteResourceCost, siteXp, SITE, validateSites, type EmpSiteBuildingId,
 } from './sites';
 import type { EmpSiteView } from './types';
@@ -234,6 +235,7 @@ export function createEmpire(state: GameState): EmpireState {
     carry: { soldiers: 0, warships: 0 },
     planets: {},
     sites: {},
+    colonists: {},
     scan: 0,
     factions: {},
     missions: [],
@@ -323,7 +325,7 @@ function populationCap(emp: EmpireState): number {
 
 function income(emp: EmpireState): { taxes: number; factories: number; colonies: number; upkeep: number; total: number } {
   const mult = 1 + stat(emp, 'incomeMult');
-  const taxes = emp.population * ECON.taxPerMillion * mult;
+  const taxes = (emp.population + colonistTotal(emp)) * ECON.taxPerMillion * mult;
   const factories = emp.buildings.factory * ECON.factoryIncome * (1 + stat(emp, 'factoryMult')) * mult;
   const colonies = (colonyCount(emp) * ECON.colonyIncome * (1 + stat(emp, 'colonyIncomeMult')) + siteIncome(emp)) * mult;
   const upkeep = (emp.soldiers / 1000) * ECON.soldierUpkeepPer1000 + emp.warships * ECON.warshipUpkeep
@@ -525,6 +527,14 @@ export function stepDay(state: GameState, emp: EmpireState, out: GameEvent[]): v
   const cap = populationCap(emp);
   emp.population += (cap - emp.population) * ECON.growthPerDay;
 
+  // Colonies grow slowly by themselves; a lost colony loses its people.
+  for (const [id, n] of Object.entries(emp.colonists)) {
+    const info = planetInfo(seed, id);
+    if (!info || emp.planets[id]?.owner !== 'player') { delete emp.colonists[id]; continue; }
+    const cap = colonyRoom(emp, info);
+    emp.colonists[id] = Math.min(cap, n + n * ECON.colonyGrowth * Math.max(0, 1 - n / cap));
+  }
+
   // XP and resources.
   emp.xp += xpPerDay(emp);
   const res = resourcesPerDay(seed, emp);
@@ -584,6 +594,7 @@ export function stepDay(state: GameState, emp: EmpireState, out: GameEvent[]): v
     emp.missions = emp.missions.filter((x) => x.id !== m.id);
     if (m.kind === 'colonize') arriveColony(state, emp, m, out);
     else if (m.kind === 'survey') arriveSurvey(state, emp, m, out);
+    else if (m.kind === 'emigrate') arriveEmigrants(state, emp, m, out);
     else battle(state, emp, m, out);
   }
 
@@ -1133,6 +1144,7 @@ function currentText(state: GameState, emp: EmpireState, id: EmpBuildingId): str
     case 'factory': return `+${formatUsdBillions(income(emp).factories)}/day`;
     case 'lab': return `${xpPerDay(emp).toFixed(1)} XP/day in total`;
     case 'mine': return `+${Math.round(lv * ECON.mineBonus * 100)} % resources`;
+    case 'spaceport': return `${shipSlots(emp)} passenger ships at once · ${Math.round(shipSeats(emp) * 1e6).toLocaleString('en-US')} people each`;
     case 'barracks': return `+${(lv * ECON.soldiersPerBarracks).toLocaleString('en-US')} soldiers/day · room for ${soldierCap(emp).toLocaleString('en-US')}`;
     case 'shipyard': return stat(emp, 'shipyard') > 0 ? `1 warship per ${lv ? Math.round(1 / (lv * ECON.warshipsPerShipyard)) : '—'} days · room for ${warshipCap(emp)}` : 'Needs research';
     case 'defense': return `Defence ${Math.round(lv * ECON.defensePerLevel * (1 + stat(emp, 'defenseMult')))}`;
@@ -1166,7 +1178,7 @@ export function planetView(state: GameState, id: BodyId): EmpPlanetView | null {
   const p = emp.planets[id];
   if (!info || !p) return null;
   // A colony ship or army matters more than a survey probe.
-  const mission = emp.missions.find((m) => m.target === id && m.kind !== 'survey') ?? emp.missions.find((m) => m.target === id) ?? null;
+  const mission = emp.missions.find((m) => m.target === id && m.kind !== 'survey' && m.kind !== 'emigrate') ?? emp.missions.find((m) => m.target === id && m.kind !== 'emigrate') ?? null;
   const status = id === EARTH ? 'home' : p.owner === 'player' ? 'owned' : p.owner !== 'none' ? 'enemy' : mission?.kind === 'colonize' ? 'enroute' : 'free';
   const faction = p.owner !== 'player' && p.owner !== 'none' ? emp.factions[p.owner] : undefined;
   const reach = reachNote(emp, info);
@@ -1318,8 +1330,11 @@ export function validateEmpire(emp: unknown, seed: string): void {
   }
   if (!Array.isArray(e.missions)) bad('missions are missing');
   for (const m of e.missions) {
-    if (!m || (m.kind !== 'colonize' && m.kind !== 'attack' && m.kind !== 'survey') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
+    if (!m || (m.kind !== 'colonize' && m.kind !== 'attack' && m.kind !== 'survey' && m.kind !== 'emigrate') || typeof m.target !== 'string' || !fin(m.arriveDay) || !fin(m.departDay) || !fin(m.soldiers) || !fin(m.warships)) bad('a mission is malformed');
   }
+  if (!e.colonists || typeof e.colonists !== 'object') e.colonists = {};
+  for (const [id, n] of Object.entries(e.colonists)) if (!fin(n) || n < 0) delete e.colonists[id];
+  for (const m of e.missions) if (m.kind === 'emigrate' && !fin(m.passengers)) m.passengers = 0;
   if (!fin(e.nextMissionId)) e.nextMissionId = e.missions.reduce((n, m) => Math.max(n, m.id + 1), 1);
   if (!e.carry || !fin(e.carry.soldiers) || !fin(e.carry.warships)) e.carry = { soldiers: 0, warships: 0 };
   const st = e.stats && typeof e.stats === 'object' ? e.stats : ({} as EmpireState['stats']);
@@ -1331,4 +1346,118 @@ export function validateEmpire(emp: unknown, seed: string): void {
     const cur = e.factions[id];
     if (!cur || typeof cur.name !== 'string' || !fin(cur.raidPower) || !fin(cur.nextRaidDay) || typeof cur.alive !== 'boolean') e.factions[id] = f;
   }
+}
+
+/* ================================================================== people: countries, colonies, emigration */
+
+function colonistTotal(emp: EmpireState): number {
+  let n = 0;
+  for (const v of Object.values(emp.colonists ?? {})) n += v;
+  return n;
+}
+
+/** Can people live there? Earth, the Moon, Mars, the big ice moons (see sites.ts). Most worlds are only for mining. */
+export function livable(info: EmpPlanetInfo): boolean {
+  const use = bodyUse(info);
+  return use === 'home' || use === 'livable';
+}
+
+/** Room for people on a colony (millions): the first base, plus every level of Living domes. */
+export function colonyRoom(emp: EmpireState, info: EmpPlanetInfo): number {
+  return ECON.colonyBaseRoom + siteHousing(emp, info.id);
+}
+
+export function shipSlots(emp: EmpireState): number {
+  return 1 + emp.buildings.spaceport;
+}
+
+export function shipSeats(emp: EmpireState): number {
+  return ECON.shipSeats + emp.buildings.spaceport * ECON.seatsPerSpaceport;
+}
+
+function emigrateTrip(emp: EmpireState, info: EmpPlanetInfo): NonNullable<EmpWorldPeople['trip']> {
+  const tier = Math.max(1, info.rocketTier);
+  const room = colonyRoom(emp, info) - (emp.colonists[info.id] ?? 0) - emp.missions.filter((m) => m.kind === 'emigrate' && m.target === info.id).reduce((s, m) => s + (m.passengers ?? 0), 0);
+  const passengers = Math.max(0, Math.min(shipSeats(emp), room));
+  const trip = {
+    passengers, tickets: passengers * ECON.ticketPerMillion * tier, money: ECON.flightMoney * tier, fuel: ECON.flightFuel * tier, days: travelDays(emp, info), ok: false, reason: null as string | null,
+  };
+  const busy = emp.missions.filter((m) => m.kind === 'emigrate').length;
+  if (emp.planets[info.id]?.owner !== 'player') trip.reason = 'Colonize it first.';
+  else if (!livable(info)) trip.reason = 'Nobody can live there: only for mining.';
+  else if (busy >= shipSlots(emp)) trip.reason = busy === 1 ? 'Your passenger ship is already flying. Build a Spaceport for more ships.' : 'All passenger ships are flying. Build a Spaceport for more ships.';
+  else if (passengers < 0.001) trip.reason = 'The colony is full: build Living domes there for more room.';
+  else if (emp.money < trip.money) trip.reason = 'Not enough money.';
+  else if (emp.resources.fuel < trip.fuel) trip.reason = `Missing: ${resourceName('fuel')} ${Math.ceil(trip.fuel - emp.resources.fuel)}.`;
+  else if (emp.population < passengers + 1) trip.reason = 'Not enough people on Earth.';
+  trip.ok = trip.reason === null;
+  return trip;
+}
+
+/** Send a passenger ship from Earth to a colony people can live on. The passengers pay for their ticket. */
+export function emigrate(state: GameState, id: BodyId): EmpCommandResult {
+  const emp = state.empire;
+  if (!emp) return { ok: false, error: 'Not an Empire game.' };
+  const info = planetInfo(state.seed, id);
+  if (!info || id === EARTH) return { ok: false, error: 'Unknown planet.' };
+  const trip = emigrateTrip(emp, info);
+  if (!trip.ok) return { ok: false, error: trip.reason ?? 'Not possible.' };
+  emp.money += trip.tickets - trip.money;
+  emp.resources.fuel -= trip.fuel;
+  emp.population -= trip.passengers;
+  emp.missions.push({ id: emp.nextMissionId++, kind: 'emigrate', target: id, departDay: emp.day, arriveDay: emp.day + trip.days, soldiers: 0, warships: 0, passengers: trip.passengers });
+  const who = Math.round(trip.passengers * 1e6).toLocaleString('en-US');
+  emit(state, [], { kind: 'space', severity: 'info', icon: 'population', title: `Passenger ship launched to ${info.name}`, text: `${who} people on board. Arrives in ${formatTravel(trip.days)}.`, ref: { bodyId: id } });
+  return { ok: true, message: `${who} people are flying to ${info.name}. They paid ${formatUsdBillions(trip.tickets)} for their tickets.` };
+}
+
+function arriveEmigrants(state: GameState, emp: EmpireState, m: EmpMission, out: GameEvent[]): void {
+  const info = planetInfo(state.seed, m.target);
+  const n = m.passengers ?? 0;
+  if (!info) return;
+  if (emp.planets[m.target]?.owner !== 'player') {
+    emp.population += n;
+    ev(state, out, { kind: 'space', severity: 'notable', icon: 'rocket', title: `Passenger ship turned back from ${info.name}`, text: 'The colony is no longer ours. The passengers flew home.', ref: { bodyId: m.target } });
+    return;
+  }
+  emp.colonists[m.target] = (emp.colonists[m.target] ?? 0) + n;
+  ev(state, out, {
+    kind: 'space', severity: 'info', icon: 'population', title: `Passenger ship arrived on ${info.name}`,
+    text: `${Math.round(n * 1e6).toLocaleString('en-US')} new people live there now.`, ref: { bodyId: m.target },
+  });
+}
+
+const COUNTRY_SHARES: { iso3: string; name: string; share: number }[] = (() => {
+  const rows = TERRITORY_ROWS.filter((r) => r[10] > 0);
+  const total = rows.reduce((s, r) => s + r[10], 0);
+  return rows.map((r) => ({ iso3: r[0], name: r[2], share: r[10] / total })).sort((a, b) => b.share - a.share);
+})();
+
+/** Where everyone lives. */
+export function peopleView(state: GameState): EmpPeopleView | null {
+  const emp = state.empire;
+  if (!emp) return null;
+  const earth = emp.population;
+  const worlds: EmpWorldPeople[] = [];
+  for (const id of Object.keys(emp.planets)) {
+    if (id === EARTH) continue;
+    const info = planetInfo(state.seed, id);
+    if (!info || !livable(info)) continue;
+    const owned = emp.planets[id].owner === 'player';
+    const note = owned ? suitNote(emp, info) : 'Colonize it first.';
+    worlds.push({ info, owned, people: emp.colonists[id] ?? 0, capacity: colonyRoom(emp, info), trip: owned ? emigrateTrip(emp, info) : null, note });
+  }
+  worlds.sort((a, b) => Number(b.owned) - Number(a.owned) || b.people - a.people || a.info.baseTravelDays - b.info.baseTravelDays);
+  const flights = emp.missions.filter((m) => m.kind === 'emigrate').map((m) => {
+    const len = Math.max(1, m.arriveDay - m.departDay);
+    return { mission: m, name: planetInfo(state.seed, m.target)?.name ?? m.target, progress: Math.max(0, Math.min(1, (emp.day - m.departDay) / len)), daysLeft: Math.max(0, m.arriveDay - emp.day) };
+  });
+  const onBoard = flights.reduce((s, f) => s + (f.mission.passengers ?? 0), 0);
+  return {
+    total: earth + colonistTotal(emp) + onBoard,
+    earth,
+    countries: COUNTRY_SHARES.map((c) => ({ iso3: c.iso3, name: c.name, people: earth * c.share })),
+    worlds, flights,
+    shipSlots: shipSlots(emp), shipsBusy: flights.length, seats: shipSeats(emp),
+  };
 }

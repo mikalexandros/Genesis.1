@@ -24,7 +24,7 @@ export function useGame(): { app: GameApp; state: GameState; civ: CivState } | n
   return { app, state, civ };
 }
 
-export type PanelId = 'emp-upgrades' | 'emp-research' | 'emp-news' | 'emp-planets' | 'emp-military' | 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
+export type PanelId = 'emp-upgrades' | 'emp-research' | 'emp-news' | 'emp-planets' | 'emp-people' | 'emp-military' | 'overview' | 'development' | 'technology' | 'economy' | 'civilization' | 'planet' | 'statistics' | 'menu' | 'world' | 'nation' | 'wars' | 'systems' | 'life' | 'space' | 'galaxy' | 'worlds' | 'diplomacy' | 'players';
 
 /** The one panel currently open from the rail (null = the world is unobstructed). */
 export const openPanel = signal<PanelId | null>(null);

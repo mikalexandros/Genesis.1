@@ -51,6 +51,7 @@ export function EmpireTopBar() {
           <p>{t('Every person pays taxes. Build Houses to make room for more people.')}</p>
           <Row k={t('Population')} v={people(emp.population)} />
           <Row k={t('Room (houses)')} v={people(econ.populationCap)} />
+          <Row k={t('Everyone (all planets)')} v={people(app.sim.empire.peopleView(state)?.total ?? emp.population)} />
         </Stat>
         <Stat id="army" icon="military" label={t('Army')} value={power(econ.armyPower)} sub={<span>{t('defence')} {power(econ.defensePower)}</span>}>
           <h4>{t('Army power')}</h4>
