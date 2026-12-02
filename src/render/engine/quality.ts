@@ -39,7 +39,7 @@ export interface DeviceProbe {
   /** Touch-first device (coarse pointer). */
   coarsePointer: boolean;
   hardwareConcurrency: number;
-  /** The GPU was reset under this game recently (see noteGpuReset): start light. */
+  /** The GPU was reset under this game before (see noteGpuReset): stay light. */
   recentGpuReset?: boolean;
 }
 
@@ -57,7 +57,7 @@ const DISCRETE_GPU = /nvidia|geforce|quadro|\brtx\b|\bgtx\b|radeon (rx|pro)|\bar
 export function resolveAutoQuality(probe?: DeviceProbe | null): { level: QualityLevel; reason: string } {
   if (!probe) return { level: 'medium', reason: 'No GPU information yet: medium until the device is probed.' };
   if (SOFTWARE_GPU.test(probe.renderer)) return { level: 'low', reason: `Software rendering (${probe.renderer.slice(0, 48)}): low keeps it responsive.` };
-  if (probe.recentGpuReset) return { level: 'low', reason: 'The graphics driver was reset while GENESIS ran recently: low keeps the GPU load small.' };
+  if (probe.recentGpuReset) return { level: 'low', reason: 'The graphics driver was reset while GENESIS ran on this computer: low keeps the GPU load small.' };
   if (probe.maxTextureSize < 8192) return { level: 'low', reason: `Small GPU (textures up to ${probe.maxTextureSize}px): low.` };
   if (probe.coarsePointer) return { level: 'medium', reason: 'Touch device: medium balances detail and battery.' };
   if (INTEGRATED_GPU.test(probe.renderer) && !DISCRETE_GPU.test(probe.renderer)) {
@@ -84,8 +84,12 @@ export function postFxOf(s: QualitySettings, exposure = 1): PostFxInfo {
 /* ------------------------------------------------------------------ GPU resets */
 
 const RESET_KEY = 'genesis.gpuReset.v1';
-/** How long a GPU reset keeps 'auto' on low. */
-const RESET_MEMORY_MS = 7 * 24 * 3600 * 1000;
+/**
+ * How long a GPU reset keeps 'auto' on low. Permanent: a computer whose GPU was reset by GENESIS once will be
+ * reset again at the same load, and every reset also gets the page's WebGL blocked until the browser restarts.
+ * The player can still pick a higher level in Settings.
+ */
+const RESET_MEMORY_MS = Number.POSITIVE_INFINITY;
 
 /** Remember that the WebGL context was lost (driver reset / GPU overload) so the next start is light. */
 export function noteGpuReset(now = Date.now()): void {
@@ -94,7 +98,7 @@ export function noteGpuReset(now = Date.now()): void {
   } catch { /* storage unavailable */ }
 }
 
-/** True when a GPU reset was noted within the last week. */
+/** True when a GPU reset was ever noted on this browser (see RESET_MEMORY_MS). */
 export function recentGpuReset(now = Date.now()): boolean {
   try {
     const at = Number(globalThis.localStorage?.getItem(RESET_KEY) ?? NaN);

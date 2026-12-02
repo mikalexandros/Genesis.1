@@ -49,6 +49,22 @@ export function loadSettings(): Settings {
   return { ...DEFAULT_SETTINGS, ...stored, ...urlOverrides() };
 }
 
+/**
+ * After the GPU was reset under the game: drop a quality level picked by hand back to 'auto' (which then stays on
+ * low, see noteGpuReset), so the next start does not crash at the same level again.
+ */
+export function resetStoredQuality(): void {
+  try {
+    const raw = globalThis.localStorage?.getItem(KEY);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as Partial<Settings>;
+    if (stored.quality && stored.quality !== 'auto' && stored.quality !== 'low') {
+      stored.quality = 'auto';
+      globalThis.localStorage?.setItem(KEY, JSON.stringify(stored));
+    }
+  } catch { /* storage unavailable */ }
+}
+
 export function storeSettings(s: Settings): void {
   try {
     globalThis.localStorage?.setItem(KEY, JSON.stringify(s));

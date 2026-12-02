@@ -254,7 +254,9 @@ export class Engine implements EngineHost {
     opts.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
       this.viewsStale = true;
-      if (this.preference === 'auto' && this.quality !== 'low') {
+      if (this.quality !== 'low') {
+        // Also for a level picked by hand: it just proved too heavy for this computer.
+        this.preference = 'auto';
         this.qualityReason = 'The graphics driver was reset: switched to low to keep the GPU load small.';
         this.applyLevel('low');
       }

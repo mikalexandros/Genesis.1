@@ -1,6 +1,7 @@
 import { GameApp } from '@/app/GameApp';
 import { WebGLUnavailableError, createRenderer, noteGpuReset } from '@/render';
 import { mountUI } from '@/ui';
+import { resetStoredQuality } from '@/app/settings';
 
 interface FatalInfo {
   title: string;
@@ -82,7 +83,10 @@ function fatal(info: FatalInfo): void {
 function explain(err: unknown): FatalInfo {
   if (err instanceof WebGLUnavailableError) {
     // A block follows a GPU reset: once 3D works again, start at the lightest level.
-    if (err.reason === 'blocked') noteGpuReset();
+    if (err.reason === 'blocked') {
+      noteGpuReset();
+      resetStoredQuality();
+    }
     const detail = `WebGL 2 ${err.reason}${err.detail ? ` — ${err.detail}` : ''}`;
     if (err.reason === 'unsupported') {
       return {
@@ -133,6 +137,7 @@ function watchContextLoss(canvas: HTMLCanvasElement): void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let shown = false;
   canvas.addEventListener('webglcontextlost', () => {
+    resetStoredQuality();
     if (timer !== null || shown) return;
     timer = setTimeout(() => {
       timer = null;
